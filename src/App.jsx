@@ -2,6 +2,7 @@ import { useState } from 'react'
 import HierarchyPage from './pages/HierarchyPage.jsx'
 import HierarchyViewPage from './pages/HierarchyViewPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import UserContext from './UserContext.js'
 import './App.css'
 
 const initialMembers = [
@@ -12,67 +13,221 @@ const initialMembers = [
 ]
 
 function App() {
-  const [user, setUser] = useState('')
+  const [userData, setUserData] = useState(null)
   const [page, setPage] = useState('tree')
   const [members, setMembers] = useState(initialMembers)
 
-  function addMember(member) {
+  async function addMember(member) {
+    const userId = Number(getUserValue(userData, 'userID', 'UserID', 'userId'))
+    const connectionString = getUserValue(
+      userData,
+      'ConnectionString',
+      'connectionString',
+      'connString',
+    )
+    const authorization = getUserValue(
+      userData,
+      'Authorization',
+      'authorization',
+      'token',
+      'Token',
+    )
+
+    if (!Number.isInteger(userId)) {
+      throw new Error('Your sign-in did not provide a valid user ID. Please sign in again.')
+    }
+    if (typeof connectionString !== 'string' || !connectionString.trim()) {
+      throw new Error('Your sign-in did not provide a connection string. Please sign in again.')
+    }
+    if (typeof authorization !== 'string' || !authorization.trim()) {
+      throw new Error('Your sign-in did not provide an authorization token. Please sign in again.')
+    }
+
+    let fatherId = null
+    if (member.fatherId !== null) {
+      fatherId = Number(member.fatherId)
+      if (!Number.isInteger(fatherId)) {
+        throw new Error('The selected father is not saved by the service. Choose a saved member or leave the father blank.')
+      }
+    }
+
+    const payload = {
+      MemberId: null,
+      FatherId: fatherId,
+      Name: member.name,
+      Gender: member.gender === 'male' ? 'Male' : 'Female',
+      DateOfBirth: member.dateOfBirth,
+      IsAlive: member.isAlive,
+      ProfilePhoto: member.photo ? dataUrlToHex(member.photo) : null,
+      Description: member.description,
+    }
+
+    const authorizationHeader = authorization.trim().toLowerCase().startsWith('bearer ')
+      ? authorization
+      : `Bearer ${authorization}`
+
+    let response
+    try {
+      response = await fetch('https://api.azkopos.com/EverRoot/InsertUpdatMember', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ConnectionString: connectionString,
+          Authorization: authorizationHeader,
+        },
+        body: JSON.stringify({
+          UserID: userId,
+          TypeID: 1,
+          JsonString: JSON.stringify(payload),
+        }),
+      })
+    } catch {
+      throw new Error('Could not connect to the family tree service. Check your connection and try again.')
+    }
+
+    let responseText
+    try {
+      responseText = await response.text()
+    } catch {
+      throw new Error('Could not read the family tree service response. Please try again.')
+    }
+
+    let responseData
+    try {
+      responseData = JSON.parse(responseText)
+    } catch {
+      const responseSummary = responseText.trim().replace(/\s+/g, ' ').slice(0, 200)
+      const status = `HTTP ${response.status}`
+      throw new Error(
+        responseSummary
+          ? `The family tree service returned a non-JSON response (${status}): ${responseSummary}`
+          : `The family tree service returned an empty, non-JSON response (${status}).`,
+      )
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        typeof responseData?.message === 'string'
+          ? responseData.message
+          : `Could not add the family member (HTTP ${response.status}).`,
+      )
+    }
+
+    if (responseData?.status !== true) {
+      throw new Error(
+        typeof responseData?.message === 'string'
+          ? responseData.message
+          : 'The family tree service could not add this member.',
+      )
+    }
+
+    const memberId = Number(responseData.purchaseID)
+    if (!Number.isInteger(memberId) || memberId <= 0) {
+      throw new Error('The member was added, but the service did not return a valid member ID.')
+    }
+
     setMembers((currentMembers) => [
       ...currentMembers,
-      { ...member, id: crypto.randomUUID() },
+      { ...member, fatherId, id: memberId },
     ])
     setPage('tree')
   }
 
-  if (!user) {
-    return <LoginPage onSignIn={setUser} />
+  function handleSignIn(data) {
+    setUserData(data)
+    setPage('add')
+  }
+
+  if (page === 'login') {
+    return (
+      <UserContext.Provider value={userData}>
+        <LoginPage
+          onCancel={() => setPage('tree')}
+          onSignIn={handleSignIn}
+        />
+      </UserContext.Provider>
+    )
   }
 
   return (
-    <div className="workspace">
-      <header className="topbar">
-        <a className="brand" href="#" onClick={() => setPage('tree')}>
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <path d="M16 27V14m0 4c-4.5 0-7-2.5-7-6m7 4c4.5 0 7-2.5 7-6M16 14c-3.5 0-5.5-2-5.5-5m5.5 3c3.5 0 5.5-2 5.5-5M8 24h16" />
-            </svg>
-          </span>
-          <span>everroot</span>
-        </a>
+    <UserContext.Provider value={userData}>
+      <div className="workspace">
+        <header className="topbar">
+          <a className="brand" href="#" onClick={() => setPage('tree')}>
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M16 27V14m0 4c-4.5 0-7-2.5-7-6m7 4c4.5 0 7-2.5 7-6M16 14c-3.5 0-5.5-2-5.5-5m5.5 3c3.5 0 5.5-2 5.5-5M8 24h16" />
+              </svg>
+            </span>
+            <span>everroot</span>
+          </a>
 
-        <nav className="main-nav" aria-label="Main navigation">
-          <button
-            className={page === 'tree' ? 'nav-link active' : 'nav-link'}
-            onClick={() => setPage('tree')}
-          >
-            Family tree
-          </button>
-          <button
-            className={page === 'add' ? 'nav-link active' : 'nav-link'}
-            onClick={() => setPage('add')}
-          >
-            Add a member
-          </button>
-        </nav>
+          <nav className="main-nav" aria-label="Main navigation">
+            <button
+              className={page === 'tree' ? 'nav-link active' : 'nav-link'}
+              onClick={() => setPage('tree')}
+            >
+              Family tree
+            </button>
+          </nav>
 
-        <div className="account">
-          <span className="account-avatar">{user.slice(0, 1).toUpperCase()}</span>
-          <span className="account-name">{user}</span>
-          <button className="sign-out" onClick={() => setUser('')}>
-            Sign out
-          </button>
-        </div>
-      </header>
+          <div className="account">
+            {userData ? (
+              <>
+                <span className="account-avatar">
+                  {(userData.employeeName || 'U').slice(0, 1).toUpperCase()}
+                </span>
+                <span className="account-name">{userData.employeeName || 'User'}</span>
+                <button
+                  className="account-action"
+                  onClick={() => {
+                    setUserData(null)
+                    setPage('tree')
+                  }}
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button className="account-action" onClick={() => setPage('login')}>
+                Sign in
+              </button>
+            )}
+          </div>
+        </header>
 
-      <main className="page-content">
-        {page === 'add' ? (
-          <HierarchyPage members={members} onAddMember={addMember} />
-        ) : (
-          <HierarchyViewPage members={members} onAddMember={() => setPage('add')} />
-        )}
-      </main>
-    </div>
+        <main className="page-content">
+          {page === 'add' ? (
+            <HierarchyPage members={members} onAddMember={addMember} />
+          ) : (
+            <HierarchyViewPage />
+          )}
+        </main>
+      </div>
+    </UserContext.Provider>
   )
+}
+
+function getUserValue(userData, ...keys) {
+  const expectedKeys = new Set(keys.map((key) => key.toLowerCase()))
+  for (const [key, value] of Object.entries(userData ?? {})) {
+    if (expectedKeys.has(key.toLowerCase()) && value !== undefined && value !== null) {
+      return value
+    }
+  }
+  return null
+}
+
+function dataUrlToHex(dataUrl) {
+  const encodedData = dataUrl.split(',')[1]
+  if (!encodedData) throw new Error('The selected picture is not in a supported format.')
+
+  const binaryData = atob(encodedData)
+  let hexData = ''
+  for (let index = 0; index < binaryData.length; index += 1) {
+    hexData += binaryData.charCodeAt(index).toString(16).padStart(2, '0')
+  }
+  return hexData
 }
 
 export default App

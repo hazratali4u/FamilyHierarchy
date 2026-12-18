@@ -1,10 +1,12 @@
 # Everroot — Family Hierarchy
 
-A React family hierarchy prototype built with Vite. It includes a demo sign-in,
+A React family hierarchy prototype built with Vite. It includes POS API sign-in,
 a searchable father selector, a family-member form, and a visual family tree.
 
-The prototype accepts any valid email and a non-empty password. Family members
-are held in memory and reset when the page is refreshed.
+User sign-in is verified by the POS API. Returned user data (excluding menus)
+is held in memory for authenticated requests. Adding a family member sends it
+to the EverRoot API with the signed-in user ID, connection string, and token;
+the visible family tree is reset when the page is refreshed.
 
 ## Getting started
 

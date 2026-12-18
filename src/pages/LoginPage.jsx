@@ -1,14 +1,84 @@
-function LoginPage({ onSignIn }) {
-  function handleSubmit(event) {
+import { useState } from 'react'
+
+function LoginPage({ onSignIn, onCancel }) {
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  async function handleSubmit(event) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
-    const email = formData.get('email').toString()
-    const name = email
-      .split('@')[0]
-      .replace(/[._-]/g, ' ')
-      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    const username = formData.get('username').toString().trim()
+    const password = formData.get('password').toString()
 
-    onSignIn(name || 'Guest')
+    setError('')
+    setIsSubmitting(true)
+
+    try {
+      const response = await fetch('https://api.azkopos.com/AzkoAPI/GetUserData', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          Username: username,
+          Password: password,
+          TypeID: 2,
+        }),
+      })
+
+      let responseData
+      try {
+        responseData = await response.json()
+      } catch {
+        setError('The POS service returned an invalid response. Please try again.')
+        return
+      }
+
+      if (!response.ok) {
+        setError(
+          typeof responseData?.message === 'string'
+            ? responseData.message
+            : `Sign-in failed (HTTP ${response.status}). Check your credentials and try again.`,
+        )
+        return
+      }
+
+      if (!responseData || typeof responseData !== 'object' || Array.isArray(responseData)) {
+        setError('The POS service returned unexpected user data. Please try again.')
+        return
+      }
+
+      if (
+        (responseData.userID === undefined || responseData.userID === null) ||
+        typeof responseData.employeeName !== 'string' ||
+        !responseData.employeeName.trim()
+      ) {
+        setError(
+          typeof responseData.message === 'string'
+            ? responseData.message
+            : 'The POS service did not return a valid user. Check your credentials and try again.',
+        )
+        return
+      }
+
+      const userData = { ...responseData }
+      const connectionString = getResponseValue(responseData, 'ConnectionString', 'connString')
+        || response.headers.get('ConnectionString')
+      const authorization = getResponseValue(
+        responseData,
+        'Authorization',
+        'Token',
+        'AccessToken',
+        'Access_Token',
+      ) || response.headers.get('Authorization')
+
+      if (connectionString) userData.ConnectionString = connectionString
+      if (authorization) userData.Authorization = authorization
+
+      onSignIn(userData)
+    } catch {
+      setError('Could not connect to the POS sign-in service. Check your connection and try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -53,37 +123,45 @@ function LoginPage({ onSignIn }) {
           </p>
 
           <form className="login-form" onSubmit={handleSubmit}>
-            <label htmlFor="email">Email address</label>
+            <label htmlFor="username">Username</label>
             <input
-              autoComplete="email"
-              id="email"
-              name="email"
-              placeholder="you@example.com"
+              autoComplete="username"
+              id="username"
+              name="username"
+              placeholder="Enter your username"
               required
-              type="email"
+              type="text"
             />
 
             <div className="label-row">
               <label htmlFor="password">Password</label>
-              <span className="demo-label">Prototype sign-in</span>
+              <span className="demo-label">POS sign-in</span>
             </div>
             <input
               autoComplete="current-password"
               id="password"
               name="password"
-              placeholder="Enter any password"
+              placeholder="Enter your password"
               required
               type="password"
             />
-            <button className="button button-primary login-submit" type="submit">
-              Enter your family tree
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <button
+              className="button button-primary login-submit"
+              disabled={isSubmitting}
+              type="submit"
+            >
+              {isSubmitting ? 'Signing in…' : 'Enter your family tree'}
               <span aria-hidden="true">→</span>
             </button>
           </form>
 
           <p className="login-footnote">
-            This is a visual prototype. Any email and password will work.
+            Sign in with your POS account credentials.
           </p>
+          <button className="login-back" onClick={onCancel} type="button">
+            ← Back to family tree
+          </button>
         </div>
         <div className="login-panel-footer">
           <span>Made for the stories that stay with us.</span>
@@ -92,6 +170,16 @@ function LoginPage({ onSignIn }) {
       </section>
     </main>
   )
+}
+
+function getResponseValue(responseData, ...keys) {
+  const expectedKeys = new Set(keys.map((key) => key.toLowerCase()))
+  for (const [key, value] of Object.entries(responseData)) {
+    if (expectedKeys.has(key.toLowerCase()) && value !== undefined && value !== null) {
+      return value
+    }
+  }
+  return null
 }
 
 export default LoginPage
