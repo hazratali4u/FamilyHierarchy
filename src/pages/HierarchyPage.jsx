@@ -1,18 +1,30 @@
 import { useEffect, useRef, useState } from 'react'
+import { API_BASE_URL } from '../apiConfig.js'
 import { useUserData } from '../UserContext.js'
+
+const MAX_PHOTO_BYTES = 300 * 1024
+const MAX_PHOTO_DIMENSION = 500
 
 function HierarchyPage({ members, onAddMember }) {
   const userData = useUserData()
   const dateInputRef = useRef(null)
+  const formRef = useRef(null)
+  const photoProcessingRef = useRef(0)
   const [fathers, setFathers] = useState([])
   const [isLoadingFathers, setIsLoadingFathers] = useState(true)
   const [fatherLoadError, setFatherLoadError] = useState('')
   const [fatherLoadAttempt, setFatherLoadAttempt] = useState(0)
+  const [familyMembers, setFamilyMembers] = useState([])
+  const [isLoadingMembers, setIsLoadingMembers] = useState(true)
+  const [memberLoadError, setMemberLoadError] = useState('')
+  const [memberLoadAttempt, setMemberLoadAttempt] = useState(0)
   const [memberName, setMemberName] = useState('')
+  const [editingMemberId, setEditingMemberId] = useState(null)
   const [gender, setGender] = useState('male')
   const [dateOfBirth, setDateOfBirth] = useState('')
   const [isAlive, setIsAlive] = useState(true)
   const [photo, setPhoto] = useState('')
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false)
   const [description, setDescription] = useState('')
   const [fatherSearch, setFatherSearch] = useState('')
   const [fatherId, setFatherId] = useState('')
@@ -27,9 +39,85 @@ function HierarchyPage({ members, onAddMember }) {
     Boolean(connectionString.trim()) &&
     typeof authorization === 'string' &&
     Boolean(authorization.trim())
+  const hasMemberConnection =
+    typeof connectionString === 'string' && Boolean(connectionString.trim())
   const filteredFathers = fathers.filter((father) =>
     father.name.toLowerCase().includes(fatherSearch.toLowerCase()),
   )
+
+  useEffect(() => {
+    if (!hasMemberConnection) return undefined
+
+    const controller = new AbortController()
+
+    async function loadFamilyMembers() {
+      setIsLoadingMembers(true)
+      setMemberLoadError('')
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=3`, {
+          headers: { ConnectionString: connectionString.trim() },
+          signal: controller.signal,
+        })
+
+        let responseData
+        try {
+          responseData = await response.json()
+        } catch {
+          throw new Error('The family tree service returned an invalid member list.')
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            typeof responseData?.message === 'string'
+              ? responseData.message
+              : `Could not load family members (HTTP ${response.status}).`,
+          )
+        }
+
+        if (
+          !Array.isArray(responseData) ||
+          responseData.some((member) => {
+            const id = Number(member?.memberId)
+            return (
+              !member ||
+              typeof member.name !== 'string' ||
+              !member.name.trim() ||
+              !Number.isSafeInteger(id) ||
+              id <= 0 ||
+              (member.fatherName != null && typeof member.fatherName !== 'string') ||
+              (member.profilePhoto != null && typeof member.profilePhoto !== 'string')
+            )
+          })
+        ) {
+          throw new Error('The family tree service returned unexpected member data.')
+        }
+
+        setFamilyMembers(responseData.map((member) => ({
+          id: Number(member.memberId),
+          name: member.name.trim(),
+          fatherName: member.fatherName?.trim() || '—',
+          fatherId: member.fatherId == null ? '' : String(member.fatherId),
+          photo: getPhotoDataUrl(member.profilePhoto),
+          details: member,
+        })))
+      } catch (loadError) {
+        if (!(loadError instanceof Error) || loadError.name !== 'AbortError') {
+          setFamilyMembers([])
+          setMemberLoadError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Could not load family members. Please try again.',
+          )
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingMembers(false)
+      }
+    }
+
+    loadFamilyMembers()
+    return () => controller.abort()
+  }, [connectionString, hasMemberConnection, memberLoadAttempt])
 
   useEffect(() => {
     if (!hasCredentials) return undefined
@@ -44,7 +132,7 @@ function HierarchyPage({ members, onAddMember }) {
       setFatherLoadError('')
 
       try {
-        const response = await fetch('https://api.azkopos.com/EverRoot/GetMember?TypeID=1', {
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=1`, {
           headers: {
             ConnectionString: connectionString,
             Authorization: authorizationHeader,
@@ -112,31 +200,82 @@ function HierarchyPage({ members, onAddMember }) {
     setError('')
   }
 
-  function handlePhotoChange(event) {
-    const file = event.target.files?.[0]
-    if (!file) {
-      setPhoto('')
-      return
-    }
+  function clearForm() {
+    photoProcessingRef.current += 1
+    formRef.current?.reset()
+    setMemberName('')
+    setDateOfBirth('')
+    setIsAlive(true)
+    setPhoto('')
+    setIsProcessingPhoto(false)
+    setDescription('')
+    setFatherId('')
+    setFatherSearch('')
+    setGender('male')
+    setEditingMemberId(null)
+    setError('')
+  }
+
+  function startEditing(member) {
+    photoProcessingRef.current += 1
+    setIsProcessingPhoto(false)
+    const details = member.details
+    const fatherIdValue = getMemberValue(details, 'fatherId', 'FatherId')
+    const matchingFather = fatherIdValue != null
+      ? fathers.find((father) => father.id === String(fatherIdValue))
+      : fathers.find((father) => father.name.toLowerCase() === member.fatherName.toLowerCase())
+    const birthDate = getMemberValue(details, 'dateOfBirth', 'DateOfBirth', 'dob', 'DOB')
+    const memberGender = getMemberValue(details, 'gender', 'Gender')
+    const aliveValue = getMemberValue(details, 'isAlive', 'IsAlive')
+    const memberPhoto = getMemberValue(details, 'profilePhoto', 'ProfilePhoto')
+    const memberDescription = getMemberValue(details, 'description', 'Description')
+
+    setEditingMemberId(member.id)
+    setMemberName(member.name)
+    setFatherId(matchingFather?.id ?? '')
+    setFatherSearch(matchingFather?.name ?? (member.fatherName === '—' ? '' : member.fatherName))
+    setDateOfBirth(typeof birthDate === 'string' ? birthDate.slice(0, 10) : '')
+    setGender(typeof memberGender === 'string' && memberGender.toLowerCase() === 'female' ? 'female' : 'male')
+    setIsAlive(aliveValue === false || aliveValue === 0 || aliveValue === 'false' ? false : true)
+    setPhoto(typeof memberPhoto === 'string' ? getPhotoDataUrl(memberPhoto) ?? '' : '')
+    setDescription(typeof memberDescription === 'string' ? memberDescription : '')
+    setError('')
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  async function handlePhotoChange(event) {
+    const file = event.currentTarget.files?.[0]
+    if (!file) return
+
+    const input = event.currentTarget
+    const processingId = photoProcessingRef.current + 1
+    photoProcessingRef.current = processingId
 
     if (!file.type.startsWith('image/')) {
+      setIsProcessingPhoto(false)
       setError('Choose an image file for the family member’s picture.')
-      event.target.value = ''
+      input.value = ''
       return
     }
 
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result !== 'string') {
-        setError('The selected picture could not be loaded.')
-        return
-      }
+    setIsProcessingPhoto(true)
+    setError('')
 
-      setPhoto(reader.result)
-      setError('')
+    try {
+      const processedPhoto = await processPhoto(file)
+      if (processingId !== photoProcessingRef.current) return
+      setPhoto(processedPhoto)
+    } catch (photoError) {
+      if (processingId !== photoProcessingRef.current) return
+      setError(
+        photoError instanceof Error
+          ? photoError.message
+          : 'Could not process the selected picture. Please try another image.',
+      )
+      input.value = ''
+    } finally {
+      if (processingId === photoProcessingRef.current) setIsProcessingPhoto(false)
     }
-    reader.onerror = () => setError('The selected picture could not be read.')
-    reader.readAsDataURL(file)
   }
 
   function openDatePicker() {
@@ -152,12 +291,21 @@ function HierarchyPage({ members, onAddMember }) {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (isProcessingPhoto) {
+      setError('Wait for the picture to finish processing before submitting.')
+      return
+    }
     const selectedFather = fatherId
       ? fathers.find((father) => father.id === fatherId)
       : null
 
-    if (!selectedFather) {
+    if (fatherId && !selectedFather) {
       setError('Select a father from the suggestions before adding a family member.')
+      setIsFatherListOpen(true)
+      return
+    }
+    if (!fatherId && fatherSearch.trim()) {
+      setError('Select a father from the suggestions, or clear the father field.')
       setIsFatherListOpen(true)
       return
     }
@@ -172,6 +320,7 @@ function HierarchyPage({ members, onAddMember }) {
     setIsSubmitting(true)
     try {
       await onAddMember({
+        memberId: editingMemberId,
         name,
         gender,
         fatherId: selectedFather?.id ?? null,
@@ -180,6 +329,10 @@ function HierarchyPage({ members, onAddMember }) {
         photo,
         description: description.trim(),
       })
+      if (editingMemberId) {
+        clearForm()
+        setMemberLoadAttempt((attempt) => attempt + 1)
+      }
     } catch (submitError) {
       setError(
         submitError instanceof Error
@@ -195,12 +348,12 @@ function HierarchyPage({ members, onAddMember }) {
     <section className="form-page">
       <div className="page-heading">
         <span className="eyebrow">GROW YOUR FAMILY TREE</span>
-        <h1>Add a family member</h1>
+        <h1>{editingMemberId ? 'Edit a family member' : 'Add a family member'}</h1>
         <p>Every new name adds another branch to your family’s story.</p>
       </div>
 
       <div className="form-layout">
-        <form className="member-form-card" onSubmit={handleSubmit}>
+        <form className="member-form-card" onSubmit={handleSubmit} ref={formRef}>
           <div className="form-card-heading">
             <span className="form-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -209,10 +362,19 @@ function HierarchyPage({ members, onAddMember }) {
             </span>
             <div>
               <h2>Member details</h2>
-              <p>Tell us who you’d like to add.</p>
+              <p>{editingMemberId ? 'Update this member’s details.' : 'Tell us who you’d like to add.'}</p>
             </div>
           </div>
-
+          <div className="field-group">
+            <label htmlFor="member-name">Family member’s name</label>
+            <input
+              autoComplete="off"
+              id="member-name"
+              onChange={(event) => setMemberName(event.target.value)}
+              placeholder="e.g. Jamie Bennett"
+              value={memberName}
+            />
+          </div>
           <div className="field-group father-field">
             <label htmlFor="father-search">Father’s name</label>
             <div className="search-input-wrap">
@@ -282,21 +444,9 @@ function HierarchyPage({ members, onAddMember }) {
               )}
             </div>
             <span className="field-hint">
-              Search for and select a saved family member.
+              Select a saved family member, or leave blank if there is no father.
             </span>
           </div>
-
-          <div className="field-group">
-            <label htmlFor="member-name">Family member’s name</label>
-            <input
-              autoComplete="off"
-              id="member-name"
-              onChange={(event) => setMemberName(event.target.value)}
-              placeholder="e.g. Jamie Bennett"
-              value={memberName}
-            />
-          </div>
-
           <div className="field-group">
             <span className="date-field-label">Date of birth</span>
             <div className="date-picker-wrap">
@@ -393,7 +543,9 @@ function HierarchyPage({ members, onAddMember }) {
               )}
               <span className="photo-upload-copy">
                 <strong>{photo ? 'Change picture' : 'Add picture'}</strong>
-                <span>Click the portrait to choose an image</span>
+                <span>{isProcessingPhoto
+                  ? 'Resizing and compressing picture…'
+                  : 'Max 300 KB · 500 × 500 px'}</span>
               </span>
               <input
                 accept="image/*"
@@ -422,49 +574,233 @@ function HierarchyPage({ members, onAddMember }) {
             <button
               className="button button-secondary"
               disabled={isSubmitting}
-              onClick={(event) => {
-                event.currentTarget.form?.reset()
-                setMemberName('')
-                setDateOfBirth('')
-                setIsAlive(true)
-                setPhoto('')
-                setDescription('')
-                setFatherId('')
-                setFatherSearch('')
-                setGender('male')
-                setError('')
-              }}
+              onClick={clearForm}
               type="button"
             >
               Clear form
             </button>
-            <button className="button button-primary" disabled={isSubmitting} type="submit">
-              {isSubmitting ? 'Adding member…' : 'Add to family tree'}
+            <button
+              className="button button-primary"
+              disabled={isSubmitting || isProcessingPhoto}
+              type="submit"
+            >
+              {isSubmitting
+                ? editingMemberId ? 'Updating member…' : 'Adding member…'
+                : isProcessingPhoto
+                  ? 'Processing picture…'
+                  : editingMemberId ? 'Update family member' : 'Add to family tree'}
               <span aria-hidden="true">→</span>
             </button>
           </div>
         </form>
-
-        <aside className="form-aside">
-          <div className="aside-leaf" aria-hidden="true">✳</div>
-          <span className="eyebrow">A LITTLE REMINDER</span>
-          <h2>Names connect us to where we come from.</h2>
-          <p>
-            Choose a father already in your tree, and this new member will appear
-            in the right place across your family branches.
-          </p>
-          <div className="aside-divider" />
-          <div className="member-count">
-            <span className="count-icon" aria-hidden="true">⌂</span>
+        <section className="member-grid-section" aria-labelledby="member-grid-heading">
+          <div className="member-grid-heading">
             <div>
-              <strong>{members.length} members</strong>
-              <span>already growing together</span>
+              <span className="eyebrow">YOUR FAMILY DIRECTORY</span>
+              <h2 id="member-grid-heading">Family members</h2>
             </div>
+            <span className="member-grid-count">{familyMembers.length} members</span>
           </div>
-        </aside>
+          <div className="member-grid-scroll">
+            {!hasMemberConnection ? (
+              <p className="member-grid-message" role="status">
+                ConnectionString is missing. Sign in to load family members.
+              </p>
+            ) : isLoadingMembers ? (
+              <p className="member-grid-message" role="status">Loading family members…</p>
+            ) : memberLoadError ? (
+              <div className="member-grid-message" role="alert">
+                <p>{memberLoadError}</p>
+                <button
+                  className="button button-secondary"
+                  onClick={() => setMemberLoadAttempt((attempt) => attempt + 1)}
+                  type="button"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <table className="member-grid">
+                <thead>
+                  <tr>
+                    <th scope="col">Member Name</th>
+                    <th scope="col">Father Name</th>
+                    <th scope="col">Picture</th>
+                    <th scope="col">Edit</th>
+                    <th scope="col">Delete</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {familyMembers.length ? familyMembers.map((member) => (
+                    <tr key={member.id}>
+                      <td data-label="Member Name">{member.name}</td>
+                      <td data-label="Father Name">{member.fatherName}</td>
+                      <td data-label="Picture">
+                        {member.photo
+                          ? <img className="member-grid-photo" src={member.photo} alt={`${member.name}`} />
+                          : <span className="member-grid-no-photo">No picture</span>}
+                      </td>
+                      <td data-label="Edit">
+                        <button
+                          className="member-grid-action"
+                          onClick={() => startEditing(member)}
+                          type="button"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                      <td data-label="Delete">
+                        <button
+                          aria-label={`Delete ${member.name}`}
+                          className="member-grid-action delete"
+                          disabled
+                          title="Delete is not available yet"
+                          type="button"
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td className="member-grid-empty" colSpan="5">No family members found.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
       </div>
     </section>
   )
+}
+
+function getMemberValue(member, ...keys) {
+  for (const key of keys) {
+    if (member?.[key] !== undefined && member[key] !== null) return member[key]
+  }
+  return null
+}
+
+function getPhotoDataUrl(photo) {
+  if (!photo) return null
+  if (photo.startsWith('data:image/')) return photo
+
+  const mimeType = photo.startsWith('R0lGOD')
+    ? 'image/gif'
+    : photo.startsWith('iVBOR')
+      ? 'image/png'
+      : photo.startsWith('/9j/')
+        ? 'image/jpeg'
+        : photo.startsWith('UklGR')
+          ? 'image/webp'
+          : 'image/png'
+
+  return `data:${mimeType};base64,${photo}`
+}
+
+async function processPhoto(file) {
+  const sourceDataUrl = await readFileAsDataUrl(file)
+  const image = await loadImage(sourceDataUrl)
+  const sourceWidth = image.naturalWidth
+  const sourceHeight = image.naturalHeight
+
+  if (!sourceWidth || !sourceHeight) {
+    throw new Error('The selected picture has invalid dimensions.')
+  }
+
+  const scale = Math.min(1, MAX_PHOTO_DIMENSION / sourceWidth, MAX_PHOTO_DIMENSION / sourceHeight)
+  if (file.size <= MAX_PHOTO_BYTES && scale === 1) return sourceDataUrl
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale))
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale))
+  const context = canvas.getContext('2d')
+  if (!context) {
+    throw new Error('Could not prepare the picture for upload. Please try another image.')
+  }
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+  const preferredType = file.type === 'image/png' || file.type === 'image/gif'
+    ? 'image/png'
+    : file.type === 'image/webp'
+      ? 'image/webp'
+      : 'image/jpeg'
+  let blob = await canvasToBlob(canvas, preferredType, 0.9)
+
+  if (blob.size > MAX_PHOTO_BYTES) {
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+    for (const quality of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3]) {
+      blob = await canvasToBlob(canvas, 'image/jpeg', quality)
+      if (blob.size <= MAX_PHOTO_BYTES) break
+    }
+  }
+
+  if (blob.size > MAX_PHOTO_BYTES) {
+    throw new Error('Could not reduce the picture below 300 KB. Choose a smaller image.')
+  }
+
+  return blobToDataUrl(blob)
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result)
+      } else {
+        reject(new Error('The selected picture could not be loaded.'))
+      }
+    }
+    reader.onerror = () => reject(new Error('The selected picture could not be read.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(source) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('The selected picture is not a valid image.'))
+    image.src = source
+  })
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) {
+          resolve(blob)
+        } else {
+          reject(new Error('The selected picture could not be compressed.'))
+        }
+      },
+      type,
+      quality,
+    )
+  })
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result)
+      } else {
+        reject(new Error('The processed picture could not be read.'))
+      }
+    }
+    reader.onerror = () => reject(new Error('The processed picture could not be read.'))
+    reader.readAsDataURL(blob)
+  })
 }
 
 function formatDateForDisplay(value) {

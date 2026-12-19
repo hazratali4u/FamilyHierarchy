@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { API_BASE_URL } from '../apiConfig.js'
 
 function LoginPage({ onSignIn, onCancel }) {
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -14,7 +15,7 @@ function LoginPage({ onSignIn, onCancel }) {
     setIsSubmitting(true)
 
     try {
-      const response = await fetch('https://api.azkopos.com/AzkoAPI/GetUserData', {
+      const response = await fetch(`${API_BASE_URL}/AzkoAPI/GetUserData`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -1,40 +1,37 @@
 import { useEffect, useState } from 'react'
+import { API_BASE_URL } from '../apiConfig.js'
 import { useUserData } from '../UserContext.js'
 
 function HierarchyViewPage() {
   const userData = useUserData()
-  const connectionString = getUserValue(userData, 'ConnectionString', 'connectionString', 'connString')
-  const authorization = getUserValue(userData, 'Authorization', 'authorization', 'token', 'Token')
-  const hasCredentials =
-    typeof connectionString === 'string' &&
-    Boolean(connectionString.trim()) &&
-    typeof authorization === 'string' &&
-    Boolean(authorization.trim())
+  const connectionString =
+    getUserValue(userData, 'ConnectionString', 'connectionString', 'connString')
+    || import.meta.env.VITE_CONNECTION_STRING
+    || ''
+  const hasConnectionString =
+    typeof connectionString === 'string' && Boolean(connectionString.trim())
   const [members, setMembers] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [collapsedIds, setCollapsedIds] = useState(() => new Set())
-  const memberIds = new Set(members.map((member) => member.id))
 
   useEffect(() => {
-    if (!hasCredentials) return undefined
-
     const controller = new AbortController()
-    const authorizationHeader = authorization.trim().toLowerCase().startsWith('bearer ')
-      ? authorization
-      : `Bearer ${authorization}`
 
     async function loadMembers() {
       setIsLoading(true)
       setLoadError('')
 
       try {
-        const response = await fetch('https://api.azkopos.com/EverRoot/GetMember?TypeID=2', {
-          headers: {
-            ConnectionString: connectionString,
-            Authorization: authorizationHeader,
-          },
+        if (!hasConnectionString) {
+          throw new Error(
+            'ConnectionString is missing. Sign in or configure VITE_CONNECTION_STRING to load the family tree.',
+          )
+        }
+
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=2`, {
+          headers: { ConnectionString: connectionString.trim() },
           signal: controller.signal,
         })
 
@@ -42,7 +39,7 @@ function HierarchyViewPage() {
         try {
           responseData = await response.json()
         } catch {
-          throw new Error('The family tree service returned an invalid family tree.')
+          throw new Error('The family tree service returned an invalid response.')
         }
 
         if (!response.ok) {
@@ -79,11 +76,12 @@ function HierarchyViewPage() {
             id,
             name: member.name.trim(),
             fatherId: fatherId === id ? null : fatherId,
-            photo: member.profilePhoto,
+            photo: getPhotoDataUrl(member.profilePhoto),
+            gender: typeof member.gender === 'string' ? member.gender.toLowerCase() : '',
           }
         }))
       } catch (error) {
-        if (error.name !== 'AbortError') {
+        if (!(error instanceof Error) || error.name !== 'AbortError') {
           setMembers([])
           setLoadError(
             error instanceof Error
@@ -98,16 +96,18 @@ function HierarchyViewPage() {
 
     loadMembers()
     return () => controller.abort()
-  }, [authorization, connectionString, hasCredentials, loadAttempt])
+  }, [connectionString, hasConnectionString, loadAttempt])
 
-  const childrenByFather = members.reduce((children, member) => {
+  const treeMembers = members
+  const memberIds = new Set(treeMembers.map((member) => member.id))
+  const childrenByFather = treeMembers.reduce((children, member) => {
     if (member.fatherId && memberIds.has(member.fatherId)) {
       children[member.fatherId] ??= []
       children[member.fatherId].push(member)
     }
     return children
   }, {})
-  const roots = members.filter(
+  const roots = treeMembers.filter(
     (member) => !member.fatherId || !memberIds.has(member.fatherId),
   )
 
@@ -136,7 +136,7 @@ function HierarchyViewPage() {
       <div className="tree-toolbar">
         <div className="tree-summary">
           <span className="summary-dot" />
-          <strong>{members.length} family members</strong>
+          <strong>{treeMembers.length} family members</strong>
           <span className="summary-divider">·</span>
           <span>{getGenerationCount(roots, childrenByFather)} generations</span>
         </div>
@@ -151,12 +151,7 @@ function HierarchyViewPage() {
           FAMILY TREE
         </div>
         <div className="tree-scroll">
-          {!hasCredentials ? (
-            <div className="tree-empty" role="status">
-              <h2>Sign in to view your family tree</h2>
-              <p>Your saved family members will appear here.</p>
-            </div>
-          ) : isLoading ? (
+          {isLoading ? (
             <div className="tree-empty" role="status">
               <h2>Loading your family tree…</h2>
             </div>
@@ -274,6 +269,23 @@ function getGenerationCount(roots, childrenByFather) {
   }
 
   return roots.length ? Math.max(...roots.map(getDepth)) : 0
+}
+
+function getPhotoDataUrl(photo) {
+  if (!photo) return null
+  if (photo.startsWith('data:image/')) return photo
+
+  const mimeType = photo.startsWith('R0lGOD')
+    ? 'image/gif'
+    : photo.startsWith('iVBOR')
+      ? 'image/png'
+      : photo.startsWith('/9j/')
+        ? 'image/jpeg'
+        : photo.startsWith('UklGR')
+          ? 'image/webp'
+          : 'image/png'
+
+  return `data:${mimeType};base64,${photo}`
 }
 
 function getUserValue(userData, ...keys) {

@@ -17,3 +17,7 @@ npm start
 
 Run `npm run build` to create a production build, or `npm run lint` to check the
 code. Production files are written to `D:\FS\Development\ReactProject\FHBuild`.
+
+The family tree uses the EverRoot member API. Configure
+`VITE_CONNECTION_STRING` in `.env.local` using `.env.example` for anonymous
+viewing; when signed in, the connection string returned by the POS API is used.

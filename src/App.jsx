@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { API_BASE_URL } from './apiConfig.js'
 import HierarchyPage from './pages/HierarchyPage.jsx'
 import HierarchyViewPage from './pages/HierarchyViewPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import UserContext from './UserContext.js'
 import './App.css'
+
+const pagePaths = {
+  tree: '/tree',
+  add: '/add-member',
+  login: '/login',
+}
 
 const initialMembers = [
   { id: 'arthur', name: 'Arthur Bennett', gender: 'male', fatherId: null },
@@ -14,8 +21,29 @@ const initialMembers = [
 
 function App() {
   const [userData, setUserData] = useState(null)
-  const [page, setPage] = useState('tree')
+  const [page, setPage] = useState(() => getPageFromPath(window.location.pathname))
   const [members, setMembers] = useState(initialMembers)
+
+  useEffect(() => {
+    const syncPage = () => setPage(getPageFromPath(window.location.pathname))
+    const currentPage = getPageFromPath(window.location.pathname)
+    const canonicalPath = pagePaths[currentPage]
+
+    if (window.location.pathname !== canonicalPath) {
+      window.history.replaceState(null, '', canonicalPath)
+    }
+
+    window.addEventListener('popstate', syncPage)
+    return () => window.removeEventListener('popstate', syncPage)
+  }, [])
+
+  function navigateTo(nextPage) {
+    const nextPath = pagePaths[nextPage]
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath)
+    }
+    setPage(nextPage)
+  }
 
   async function addMember(member) {
     const userId = Number(getUserValue(userData, 'userID', 'UserID', 'userId'))
@@ -52,7 +80,7 @@ function App() {
     }
 
     const payload = {
-      MemberId: null,
+      MemberId: member.memberId ?? null,
       FatherId: fatherId,
       Name: member.name,
       Gender: member.gender === 'male' ? 'Male' : 'Female',
@@ -68,7 +96,7 @@ function App() {
 
     let response
     try {
-      response = await fetch('https://api.azkopos.com/EverRoot/InsertUpdatMember', {
+      response = await fetch(`${API_BASE_URL}/EverRoot/InsertUpdatMember`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -121,28 +149,30 @@ function App() {
       )
     }
 
-    const memberId = Number(responseData.purchaseID)
-    if (!Number.isInteger(memberId) || memberId <= 0) {
+    const memberId = member.memberId ?? Number(responseData.purchaseID)
+    if (!Number.isSafeInteger(memberId) || memberId <= 0) {
       throw new Error('The member was added, but the service did not return a valid member ID.')
     }
 
-    setMembers((currentMembers) => [
-      ...currentMembers,
-      { ...member, fatherId, id: memberId },
-    ])
-    setPage('tree')
+    setMembers((currentMembers) => {
+      const updatedMember = { ...member, fatherId, id: memberId }
+      return member.memberId
+        ? currentMembers.map((current) => current.id === memberId ? updatedMember : current)
+        : [...currentMembers, updatedMember]
+    })
+    if (!member.memberId) navigateTo('tree')
   }
 
   function handleSignIn(data) {
     setUserData(data)
-    setPage('add')
+    navigateTo('add')
   }
 
   if (page === 'login') {
     return (
       <UserContext.Provider value={userData}>
         <LoginPage
-          onCancel={() => setPage('tree')}
+          onCancel={() => navigateTo('tree')}
           onSignIn={handleSignIn}
         />
       </UserContext.Provider>
@@ -153,7 +183,14 @@ function App() {
     <UserContext.Provider value={userData}>
       <div className="workspace">
         <header className="topbar">
-          <a className="brand" href="#" onClick={() => setPage('tree')}>
+          <a
+            className="brand"
+            href={pagePaths.tree}
+            onClick={(event) => {
+              event.preventDefault()
+              navigateTo('tree')
+            }}
+          >
             <span className="brand-mark" aria-hidden="true">
               <svg viewBox="0 0 32 32" fill="none">
                 <path d="M16 27V14m0 4c-4.5 0-7-2.5-7-6m7 4c4.5 0 7-2.5 7-6M16 14c-3.5 0-5.5-2-5.5-5m5.5 3c3.5 0 5.5-2 5.5-5M8 24h16" />
@@ -165,7 +202,7 @@ function App() {
           <nav className="main-nav" aria-label="Main navigation">
             <button
               className={page === 'tree' ? 'nav-link active' : 'nav-link'}
-              onClick={() => setPage('tree')}
+              onClick={() => navigateTo('tree')}
             >
               Family tree
             </button>
@@ -182,14 +219,14 @@ function App() {
                   className="account-action"
                   onClick={() => {
                     setUserData(null)
-                    setPage('tree')
+                    navigateTo('tree')
                   }}
                 >
                   Sign out
                 </button>
               </>
             ) : (
-              <button className="account-action" onClick={() => setPage('login')}>
+              <button className="account-action" onClick={() => navigateTo('login')}>
                 Sign in
               </button>
             )}
@@ -206,6 +243,11 @@ function App() {
       </div>
     </UserContext.Provider>
   )
+}
+
+function getPageFromPath(pathname) {
+  const entry = Object.entries(pagePaths).find(([, path]) => path === pathname)
+  return entry?.[0] ?? 'tree'
 }
 
 function getUserValue(userData, ...keys) {
