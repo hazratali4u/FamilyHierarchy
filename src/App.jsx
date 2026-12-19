@@ -80,7 +80,7 @@ function App() {
     }
 
     const payload = {
-      MemberId: member.memberId ?? null,
+      MemberID: member.memberId ?? null,
       FatherId: fatherId,
       Name: member.name,
       Gender: member.gender === 'male' ? 'Male' : 'Female',
@@ -105,7 +105,7 @@ function App() {
         },
         body: JSON.stringify({
           UserID: userId,
-          TypeID: 1,
+          TypeID: member.memberId == null ? 1 : 2,
           JsonString: JSON.stringify(payload),
         }),
       })
