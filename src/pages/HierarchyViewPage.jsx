@@ -110,6 +110,8 @@ function HierarchyViewPage() {
   const roots = treeMembers.filter(
     (member) => !member.fatherId || !memberIds.has(member.fatherId),
   )
+  const descendantCounts = new Map()
+  roots.forEach((member) => getDescendantCount(member.id, childrenByFather, descendantCounts))
 
   function toggleCollapsed(id) {
     setCollapsedIds((currentIds) => {
@@ -173,6 +175,7 @@ function HierarchyViewPage() {
                 <TreeNode
                   collapsedIds={collapsedIds}
                   childrenByFather={childrenByFather}
+                  descendantCounts={descendantCounts}
                   key={member.id}
                   member={member}
                   onToggleCollapse={toggleCollapsed}
@@ -195,8 +198,15 @@ function HierarchyViewPage() {
   )
 }
 
-function TreeNode({ member, childrenByFather, collapsedIds, onToggleCollapse }) {
+function TreeNode({
+  member,
+  childrenByFather,
+  descendantCounts,
+  collapsedIds,
+  onToggleCollapse,
+}) {
   const children = childrenByFather[member.id] ?? []
+  const descendantCount = descendantCounts.get(member.id) ?? 0
   const isCollapsed = collapsedIds.has(member.id)
   const descendantsId = `descendants-${member.id}`
   const initials = member.name
@@ -215,7 +225,9 @@ function TreeNode({ member, childrenByFather, collapsedIds, onToggleCollapse }) 
       )}
       <span className="person-info">
         <strong>{member.name}</strong>
-        <span>Family member</span>
+        <span>
+          {descendantCount} {descendantCount === 1 ? 'descendant' : 'descendants'}
+        </span>
       </span>
       {children.length > 0 ? (
         <span className="tree-toggle" aria-hidden="true">
@@ -251,6 +263,7 @@ function TreeNode({ member, childrenByFather, collapsedIds, onToggleCollapse }) 
             <TreeNode
               collapsedIds={collapsedIds}
               childrenByFather={childrenByFather}
+              descendantCounts={descendantCounts}
               key={child.id}
               member={child}
               onToggleCollapse={onToggleCollapse}
@@ -260,6 +273,16 @@ function TreeNode({ member, childrenByFather, collapsedIds, onToggleCollapse }) 
       )}
     </li>
   )
+}
+
+function getDescendantCount(memberId, childrenByFather, counts) {
+  const children = childrenByFather[memberId] ?? []
+  const count = children.reduce(
+    (total, child) => total + 1 + getDescendantCount(child.id, childrenByFather, counts),
+    0,
+  )
+  counts.set(memberId, count)
+  return count
 }
 
 function getGenerationCount(roots, childrenByFather) {

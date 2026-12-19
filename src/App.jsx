@@ -160,7 +160,6 @@ function App() {
         ? currentMembers.map((current) => current.id === memberId ? updatedMember : current)
         : [...currentMembers, updatedMember]
     })
-    if (!member.memberId) navigateTo('tree')
   }
 
   function handleSignIn(data) {

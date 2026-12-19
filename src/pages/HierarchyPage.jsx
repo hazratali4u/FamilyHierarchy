@@ -329,10 +329,8 @@ function HierarchyPage({ members, onAddMember }) {
         photo,
         description: description.trim(),
       })
-      if (editingMemberId) {
-        clearForm()
-        setMemberLoadAttempt((attempt) => attempt + 1)
-      }
+      clearForm()
+      setMemberLoadAttempt((attempt) => attempt + 1)
     } catch (submitError) {
       setError(
         submitError instanceof Error

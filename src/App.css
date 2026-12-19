@@ -464,6 +464,14 @@
   font-style: normal;
 }
 
+@media (min-width: 681px) {
+  .tree-page {
+    width: min(1800px, calc(100vw - 48px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
 .tree-empty {
   align-self: center;
   max-width: 350px;
