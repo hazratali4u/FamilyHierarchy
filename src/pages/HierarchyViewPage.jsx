@@ -30,7 +30,7 @@ function HierarchyViewPage() {
           )
         }
 
-        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=3`, {
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=2`, {
           headers: { ConnectionString: connectionString.trim() },
           signal: controller.signal,
         })
@@ -156,7 +156,7 @@ function HierarchyViewPage() {
           <span className="caption-line" />
           FAMILY TREE
         </div>
-        <div className={`tree-scroll${treeMembers.length > 15 ? ' tree-scroll-scrollable' : ''}`}>
+        <div className="tree-scroll">
           {isLoading ? (
             <div className="tree-empty" role="status">
               <h2>Loading your family tree…</h2>
@@ -213,7 +213,7 @@ function TreeNode({
   const descendantCount = descendantCounts.get(member.id) ?? 0
   const isCollapsed = collapsedIds.has(member.id)
   const descendantsId = `descendants-${member.id}`
-  const [isHovering, setIsHovering] = useState(false)
+  const [isDetailsHovered, setIsDetailsHovered] = useState(false)
   const [detailsDismissed, setDetailsDismissed] = useState(false)
   const genderLabel = member.gender === 'female' ? 'Female' : 'Male'
   const birthDate = formatDateForDisplay(member.dateOfBirth)
@@ -221,15 +221,15 @@ function TreeNode({
     ? 'Deceased'
     : 'Alive'
   const detailValue = (value) => value || 'Not available'
-  const cardClassName = `person-card ${member.gender}${isHovering && !detailsDismissed ? ' show-details' : ''}`
+  const cardClassName = `person-card ${member.gender}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}`
 
-  function handleMouseEnter() {
-    setIsHovering(true)
+  function handleDetailsMouseEnter() {
+    setIsDetailsHovered(true)
     setDetailsDismissed(false)
   }
 
-  function handleMouseLeave() {
-    setIsHovering(false)
+  function handleDetailsMouseLeave() {
+    setIsDetailsHovered(false)
     setDetailsDismissed(false)
   }
 
@@ -252,13 +252,41 @@ function TreeNode({
         </span>
       </span>
       {children.length > 0 ? (
-        <span className="tree-toggle" aria-hidden="true">
-          {isCollapsed ? '+' : '−'}
+        <span
+          aria-label={isCollapsed ? 'Open node' : 'Close node'}
+          className="tree-toggle"
+          onClick={(event) => {
+            event.stopPropagation()
+            handleNodeClick()
+          }}
+          role="img"
+          title={isCollapsed ? 'Open node' : 'Close node'}
+        >
+          {isCollapsed ? '↓' : '↑'}
         </span>
       ) : (
         <span className="person-menu" aria-hidden="true">···</span>
       )}
-      <span aria-hidden="true" className="person-hover-details">
+      <span
+        aria-label={`Show details for ${member.name}`}
+        className="person-detail-trigger"
+        onClick={(event) => event.stopPropagation()}
+        onMouseEnter={handleDetailsMouseEnter}
+        onMouseLeave={handleDetailsMouseLeave}
+        role="img"
+        title="Show member details"
+      >
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 5 5" />
+        </svg>
+      </span>
+      <span
+        aria-hidden="true"
+        className="person-hover-details"
+        onMouseEnter={handleDetailsMouseEnter}
+        onMouseLeave={handleDetailsMouseLeave}
+      >
         <strong>{member.name}</strong>
         <span className="person-hover-row">
           <b>Father</b>
@@ -297,8 +325,6 @@ function TreeNode({
           aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} descendants of ${member.name}`}
           className={cardClassName}
           onClick={handleNodeClick}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
           type="button"
         >
           {cardContent}
@@ -306,8 +332,6 @@ function TreeNode({
       ) : (
         <article
           className={cardClassName}
-          onMouseEnter={handleMouseEnter}
-          onMouseLeave={handleMouseLeave}
         >
           {cardContent}
         </article>

@@ -5,7 +5,7 @@ import { useUserData } from '../UserContext.js'
 const MAX_PHOTO_BYTES = 300 * 1024
 const MAX_PHOTO_DIMENSION = 500
 
-function HierarchyPage({ members, onAddMember }) {
+function HierarchyPage({ _members, onAddMember }) {
   const userData = useUserData()
   const dateInputRef = useRef(null)
   const formRef = useRef(null)
@@ -32,9 +32,12 @@ function HierarchyPage({ members, onAddMember }) {
   const [isFatherListOpen, setIsFatherListOpen] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [deletingMemberId, setDeletingMemberId] = useState(null)
+  const [memberDeleteError, setMemberDeleteError] = useState('')
 
   const connectionString = getUserValue(userData, 'ConnectionString', 'connectionString', 'connString')
   const authorization = getUserValue(userData, 'Authorization', 'authorization', 'token', 'Token')
+  const userId = Number(getUserValue(userData, 'UserID', 'userID', 'userId'))
   const hasCredentials =
     typeof connectionString === 'string' &&
     Boolean(connectionString.trim()) &&
@@ -65,7 +68,7 @@ function HierarchyPage({ members, onAddMember }) {
       setMemberLoadError('')
 
       try {
-        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=3`, {
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=2`, {
           headers: { ConnectionString: connectionString.trim() },
           signal: controller.signal,
         })
@@ -355,6 +358,84 @@ function HierarchyPage({ members, onAddMember }) {
     }
   }
 
+  async function handleDelete(member) {
+    if (!window.confirm(`Are you sure you want to delete ${member.name}?`)) return
+
+    const hasDescendants = memberHasDescendants(member, familyMembers)
+    if (hasDescendants) {
+      setMemberDeleteError('This member cannot be deleted because they have descendants.')
+      return
+    }
+
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      setMemberDeleteError('Your sign-in did not provide a valid user ID. Please sign in again.')
+      return
+    }
+    if (typeof connectionString !== 'string' || !connectionString.trim()) {
+      setMemberDeleteError('Your sign-in did not provide a connection string. Please sign in again.')
+      return
+    }
+    if (typeof authorization !== 'string' || !authorization.trim()) {
+      setMemberDeleteError('Your sign-in did not provide an authorization token. Please sign in again.')
+      return
+    }
+
+    const authorizationHeader = authorization.trim().toLowerCase().startsWith('bearer ')
+      ? authorization.trim()
+      : `Bearer ${authorization.trim()}`
+
+    setMemberDeleteError('')
+    setDeletingMemberId(member.id)
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/EverRoot/DeleteMember?MemberID=${encodeURIComponent(member.id)}&UserID=${encodeURIComponent(userId)}`,
+        {
+          method: 'POST',
+          headers: {
+            ConnectionString: connectionString.trim(),
+            Authorization: authorizationHeader,
+          },
+        },
+      )
+
+      let responseData = null
+      const responseText = await response.text()
+      if (responseText.trim()) {
+        try {
+          responseData = JSON.parse(responseText)
+        } catch {
+          responseData = null
+        }
+      }
+
+      const deleteStatus = getMemberValue(responseData, 'status', 'Status')
+      const deleteMessage = getMemberValue(responseData, 'message', 'Message')
+      const deleteFailed = deleteStatus === false || deleteStatus === 0 || deleteStatus === 'false'
+
+      if (!response.ok || deleteFailed) {
+        throw new Error(
+          typeof deleteMessage === 'string'
+            ? deleteMessage
+            : `Could not delete ${member.name} (HTTP ${response.status}).`,
+        )
+      }
+
+      setFamilyMembers((currentMembers) => currentMembers.filter((current) => current.id !== member.id))
+      setFathers((currentFathers) => currentFathers.filter((father) => father.id !== String(member.id)))
+      if (editingMemberId === member.id) clearForm()
+      setFatherLoadAttempt((attempt) => attempt + 1)
+    } catch (deleteError) {
+      setMemberDeleteError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : `Could not delete ${member.name}. Please try again.`,
+      )
+    } finally {
+      setDeletingMemberId(null)
+    }
+  }
+
   return (
     <section className="form-page">
       <div className="page-heading">
@@ -629,6 +710,7 @@ function HierarchyPage({ members, onAddMember }) {
               value={memberSearch}
             />
           </div>
+          {memberDeleteError && <p className="form-error" role="alert">{memberDeleteError}</p>}
           <div className={`member-grid-scroll${familyMembers.length > 20 ? ' member-grid-scroll-scrollable' : ''}`}>
             {!hasMemberConnection ? (
               <p className="member-grid-message" role="status">
@@ -668,10 +750,15 @@ function HierarchyPage({ members, onAddMember }) {
                       </td>
                       <td data-label="Edit">
                         <button
+                          aria-label={`Edit ${member.name}`}
                           className="member-grid-action"
                           onClick={() => startEditing(member)}
                           type="button"
                         >
+                          <svg className="member-grid-action-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5 4 16.5Z" />
+                            <path d="m13.8 6.7 3.5 3.5M4 20.8l3.5-.7" />
+                          </svg>
                           Edit
                         </button>
                       </td>
@@ -679,11 +766,17 @@ function HierarchyPage({ members, onAddMember }) {
                         <button
                           aria-label={`Delete ${member.name}`}
                           className="member-grid-action delete"
-                          disabled
-                          title="Delete is not available yet"
+                          disabled={deletingMemberId === member.id || memberHasDescendants(member, familyMembers)}
+                          onClick={() => handleDelete(member)}
+                          title={memberHasDescendants(member, familyMembers)
+                            ? 'Members with descendants cannot be deleted'
+                            : `Delete ${member.name}`}
                           type="button"
                         >
-                          Delete
+                          <svg className="member-grid-action-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
+                          </svg>
+                          {deletingMemberId === member.id ? 'Deleting…' : 'Delete'}
                         </button>
                       </td>
                     </tr>
@@ -736,6 +829,12 @@ function getMemberValue(member, ...keys) {
     if (member?.[key] !== undefined && member[key] !== null) return member[key]
   }
   return null
+}
+
+function memberHasDescendants(member, familyMembers) {
+  return familyMembers.some(
+    (candidate) => candidate.fatherId === String(member.id),
+  )
 }
 
 function getPhotoDataUrl(photo) {
