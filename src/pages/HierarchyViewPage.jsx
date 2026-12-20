@@ -30,7 +30,7 @@ function HierarchyViewPage() {
           )
         }
 
-        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=2`, {
+        const response = await fetch(`${API_BASE_URL}/EverRoot/GetMember?TypeID=3`, {
           headers: { ConnectionString: connectionString.trim() },
           signal: controller.signal,
         })
@@ -76,8 +76,12 @@ function HierarchyViewPage() {
             id,
             name: member.name.trim(),
             fatherId: fatherId === id ? null : fatherId,
+            fatherName: typeof member.fatherName === 'string' ? member.fatherName.trim() : '',
             photo: getPhotoDataUrl(member.profilePhoto),
             gender: typeof member.gender === 'string' ? member.gender.toLowerCase() : '',
+            dateOfBirth: member.dateOfBirth,
+            isAlive: member.isAlive,
+            description: typeof member.description === 'string' ? member.description.trim() : '',
           }
         }))
       } catch (error) {
@@ -152,7 +156,7 @@ function HierarchyViewPage() {
           <span className="caption-line" />
           FAMILY TREE
         </div>
-        <div className="tree-scroll">
+        <div className={`tree-scroll${treeMembers.length > 15 ? ' tree-scroll-scrollable' : ''}`}>
           {isLoading ? (
             <div className="tree-empty" role="status">
               <h2>Loading your family tree…</h2>
@@ -209,19 +213,37 @@ function TreeNode({
   const descendantCount = descendantCounts.get(member.id) ?? 0
   const isCollapsed = collapsedIds.has(member.id)
   const descendantsId = `descendants-${member.id}`
-  const initials = member.name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
+  const [isHovering, setIsHovering] = useState(false)
+  const [detailsDismissed, setDetailsDismissed] = useState(false)
+  const genderLabel = member.gender === 'female' ? 'Female' : 'Male'
+  const birthDate = formatDateForDisplay(member.dateOfBirth)
+  const lifeStatus = member.isAlive === false || member.isAlive === 0 || member.isAlive === 'false'
+    ? 'Deceased'
+    : 'Alive'
+  const detailValue = (value) => value || 'Not available'
+  const cardClassName = `person-card ${member.gender}${isHovering && !detailsDismissed ? ' show-details' : ''}`
+
+  function handleMouseEnter() {
+    setIsHovering(true)
+    setDetailsDismissed(false)
+  }
+
+  function handleMouseLeave() {
+    setIsHovering(false)
+    setDetailsDismissed(false)
+  }
+
+  function handleNodeClick() {
+    setDetailsDismissed(true)
+    onToggleCollapse(member.id)
+  }
+
   const cardContent = (
     <>
       {member.photo ? (
         <img className="person-avatar" src={member.photo} alt="" />
       ) : (
-        <span className="person-avatar">{initials}</span>
+        <GenderPhotoPlaceholder gender={member.gender} />
       )}
       <span className="person-info">
         <strong>{member.name}</strong>
@@ -236,6 +258,33 @@ function TreeNode({
       ) : (
         <span className="person-menu" aria-hidden="true">···</span>
       )}
+      <span aria-hidden="true" className="person-hover-details">
+        <strong>{member.name}</strong>
+        <span className="person-hover-row">
+          <b>Father</b>
+          <span>{detailValue(member.fatherName)}</span>
+        </span>
+        <span className="person-hover-row">
+          <b>Gender</b>
+          <span>{genderLabel}</span>
+        </span>
+        <span className="person-hover-row">
+          <b>Date of birth</b>
+          <span>{birthDate}</span>
+        </span>
+        <span className="person-hover-row">
+          <b>Life status</b>
+          <span>{lifeStatus}</span>
+        </span>
+        <span className="person-hover-row">
+          <b>Descendants</b>
+          <span>{descendantCount}</span>
+        </span>
+        <span className="person-hover-row description">
+          <b>Description</b>
+          <span>{detailValue(member.description)}</span>
+        </span>
+      </span>
     </>
   )
 
@@ -246,14 +295,20 @@ function TreeNode({
           aria-controls={descendantsId}
           aria-expanded={!isCollapsed}
           aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} descendants of ${member.name}`}
-          className={`person-card ${member.gender}`}
-          onClick={() => onToggleCollapse(member.id)}
+          className={cardClassName}
+          onClick={handleNodeClick}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
           type="button"
         >
           {cardContent}
         </button>
       ) : (
-        <article className={`person-card ${member.gender}`}>
+        <article
+          className={cardClassName}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+        >
           {cardContent}
         </article>
       )}
@@ -273,6 +328,54 @@ function TreeNode({
       )}
     </li>
   )
+}
+
+function GenderPhotoPlaceholder({ gender }) {
+  const isFemale = gender === 'female'
+  const background = isFemale ? '#f4edf1' : '#edf2f6'
+  const clothing = isFemale ? '#c99eaf' : '#9eb3c5'
+  const hair = isFemale ? '#976d83' : '#647f97'
+
+  return (
+    <svg
+      aria-hidden="true"
+      className="person-avatar"
+      viewBox="0 0 80 80"
+    >
+      <circle cx="40" cy="40" r="40" fill={background} />
+      {isFemale ? (
+        <path
+          d="M17 77c1-13 8-20 17-22h12c9 2 16 9 17 22H17ZM22 39V30c0-14 8-22 18-22s18 8 18 22v10c0 13-7 22-12 26l-6-7-6 7c-5-4-12-13-12-26v-5Z"
+          fill={hair}
+        />
+      ) : (
+        <path
+          d="M17 77c1-13 8-20 17-22h12c9 2 16 9 17 22H17ZM23 33c0-15 7-24 17-24s17 9 17 24c-5-2-9-5-12-10-5 5-12 8-22 10Z"
+          fill={hair}
+        />
+      )}
+      <path
+        d="M25 77c1-10 6-16 15-19 9 3 14 9 15 19H25Z"
+        fill={clothing}
+      />
+      <ellipse cx="40" cy="35" rx="13" ry="16" fill="#f1cbb8" />
+      <path
+        d={isFemale ? 'M27 29c3-10 8-15 13-15s10 5 13 15c-6-2-10-5-13-9-3 4-7 7-13 9Z' : 'M27 27c2-12 7-18 13-18s11 6 13 18c-5-2-9-5-12-10-4 5-8 8-14 10Z'}
+        fill={hair}
+      />
+    </svg>
+  )
+}
+
+function formatDateForDisplay(value) {
+  if (!value) return 'Not available'
+
+  const datePart = String(value).slice(0, 10)
+  const [year, month, day] = datePart.split('-')
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+  if (!year || !month || !day || !monthNames[Number(month) - 1]) return 'Not available'
+  return `${day}-${monthNames[Number(month) - 1]}-${year}`
 }
 
 function getDescendantCount(memberId, childrenByFather, counts) {

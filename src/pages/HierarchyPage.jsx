@@ -15,6 +15,7 @@ function HierarchyPage({ members, onAddMember }) {
   const [fatherLoadError, setFatherLoadError] = useState('')
   const [fatherLoadAttempt, setFatherLoadAttempt] = useState(0)
   const [familyMembers, setFamilyMembers] = useState([])
+  const [memberSearch, setMemberSearch] = useState('')
   const [isLoadingMembers, setIsLoadingMembers] = useState(true)
   const [memberLoadError, setMemberLoadError] = useState('')
   const [memberLoadAttempt, setMemberLoadAttempt] = useState(0)
@@ -44,6 +45,15 @@ function HierarchyPage({ members, onAddMember }) {
   const filteredFathers = fathers.filter((father) =>
     father.name.toLowerCase().includes(fatherSearch.toLowerCase()),
   )
+  const normalizedMemberSearch = memberSearch.trim().toLowerCase()
+  const filteredFamilyMembers = normalizedMemberSearch
+    ? familyMembers.filter((member) => [
+      member.name,
+      member.fatherName,
+      member.details?.gender,
+      member.details?.description,
+    ].some((value) => String(value ?? '').toLowerCase().includes(normalizedMemberSearch)))
+    : familyMembers
 
   useEffect(() => {
     if (!hasMemberConnection) return undefined
@@ -600,9 +610,26 @@ function HierarchyPage({ members, onAddMember }) {
               <span className="eyebrow">YOUR FAMILY DIRECTORY</span>
               <h2 id="member-grid-heading">Family members</h2>
             </div>
-            <span className="member-grid-count">{familyMembers.length} members</span>
+            <span className="member-grid-count">
+              {memberSearch.trim()
+                ? `${filteredFamilyMembers.length} of ${familyMembers.length} members`
+                : `${familyMembers.length} members`}
+            </span>
           </div>
-          <div className="member-grid-scroll">
+          <div className="member-grid-search">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.3" />
+              <path d="m15.5 15.5 4 4" />
+            </svg>
+            <input
+              aria-label="Search family members"
+              onChange={(event) => setMemberSearch(event.target.value)}
+              placeholder="Search family members..."
+              type="search"
+              value={memberSearch}
+            />
+          </div>
+          <div className={`member-grid-scroll${familyMembers.length > 20 ? ' member-grid-scroll-scrollable' : ''}`}>
             {!hasMemberConnection ? (
               <p className="member-grid-message" role="status">
                 ConnectionString is missing. Sign in to load family members.
@@ -632,14 +659,12 @@ function HierarchyPage({ members, onAddMember }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {familyMembers.length ? familyMembers.map((member) => (
+                  {filteredFamilyMembers.length ? filteredFamilyMembers.map((member) => (
                     <tr key={member.id}>
                       <td data-label="Member Name">{member.name}</td>
                       <td data-label="Father Name">{member.fatherName}</td>
                       <td data-label="Picture">
-                        {member.photo
-                          ? <img className="member-grid-photo" src={member.photo} alt={`${member.name}`} />
-                          : <span className="member-grid-no-photo">No picture</span>}
+                        <MemberGridPhoto member={member} />
                       </td>
                       <td data-label="Edit">
                         <button
@@ -664,7 +689,9 @@ function HierarchyPage({ members, onAddMember }) {
                     </tr>
                   )) : (
                     <tr>
-                      <td className="member-grid-empty" colSpan="5">No family members found.</td>
+                      <td className="member-grid-empty" colSpan="5">
+                        {memberSearch.trim() ? 'No family members match your search.' : 'No family members found.'}
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -674,6 +701,33 @@ function HierarchyPage({ members, onAddMember }) {
         </section>
       </div>
     </section>
+  )
+}
+
+function MemberGridPhoto({ member }) {
+  const [hasPhotoError, setHasPhotoError] = useState(false)
+  const gender = getMemberValue(member.details, 'gender', 'Gender')
+  const isFemale = typeof gender === 'string' && gender.toLowerCase() === 'female'
+
+  if (member.photo && !hasPhotoError) {
+    return (
+      <img
+        alt={`${member.name}'s profile`}
+        className="member-grid-photo"
+        onError={() => setHasPhotoError(true)}
+        src={member.photo}
+      />
+    )
+  }
+
+  return (
+    <span
+      aria-label={`${isFemale ? 'Female' : 'Male'} profile placeholder for ${member.name}`}
+      className={`member-grid-photo-placeholder${isFemale ? ' female' : ' male'}`}
+      role="img"
+    >
+      <GenderPhotoPlaceholder gender={isFemale ? 'female' : 'male'} />
+    </span>
   )
 }
 

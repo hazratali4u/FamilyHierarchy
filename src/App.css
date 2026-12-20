@@ -291,6 +291,12 @@
   padding: 100px 36px 50px;
 }
 
+.tree-scroll-scrollable {
+  height: 650px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .family-tree,
 .family-tree ul {
   position: relative;
@@ -319,7 +325,7 @@
 .tree-node > ul::before {
   position: absolute;
   z-index: 0;
-  border-color: #cad8c8;
+  border-color: #8fa893;
   border-style: solid;
   content: "";
 }
@@ -328,21 +334,21 @@
   top: 0;
   right: 0;
   left: 0;
-  border-width: 1px 0 0;
+  border-width: 2px 0 0;
 }
 
 .tree-node::after {
   top: 0;
   left: 50%;
   height: 36px;
-  border-width: 0 0 0 1px;
+  border-width: 0 0 0 2px;
 }
 
 .tree-node > ul::before {
   top: -36px;
   left: 50%;
   height: 36px;
-  border-width: 0 0 0 1px;
+  border-width: 0 0 0 2px;
 }
 
 .family-tree > .tree-node::before,
@@ -356,6 +362,7 @@
   width: 180px;
   min-height: 76px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 11px;
   padding: 13px 12px;
@@ -370,8 +377,88 @@
 }
 
 .person-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgb(38 57 43 / 10%);
+  z-index: 10;
+  transform: translateY(-3px) scale(1.12);
+  box-shadow: 0 12px 26px rgb(38 57 43 / 16%);
+}
+
+.person-card.male {
+  border-color: #d7e4ec;
+  background: #f7fbfd;
+}
+
+.person-card.female {
+  border-color: #ead9e1;
+  background: #fdf8fa;
+}
+
+.person-card.male:hover {
+  border-color: #b9cfdd;
+  box-shadow: 0 8px 18px rgb(73 103 134 / 14%);
+}
+
+.person-card.female:hover {
+  border-color: #d9baca;
+  box-shadow: 0 8px 18px rgb(155 114 135 / 14%);
+}
+
+.person-card:hover .person-info strong {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.person-hover-details {
+  width: 100%;
+  flex: 0 0 100%;
+  display: none;
+  margin-top: 3px;
+  padding: 10px 2px 0;
+  border-top: 1px solid #e5ebe4;
+  color: #526156;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.person-card.show-details .person-hover-details {
+  display: block;
+}
+
+.person-hover-details > strong {
+  display: block;
+  margin-bottom: 8px;
+  color: #304337;
+  font-size: 12px;
+}
+
+.person-hover-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.person-hover-row b {
+  width: 76px;
+  flex: 0 0 76px;
+  color: #7b897d;
+  font-weight: 650;
+}
+
+.person-hover-row > span {
+  min-width: 0;
+  color: #405247;
+  overflow-wrap: anywhere;
+}
+
+.person-hover-row.description {
+  display: block;
+}
+
+.person-hover-row.description b {
+  display: block;
+  width: auto;
+  margin-bottom: 2px;
 }
 
 .person-avatar {
@@ -394,6 +481,12 @@
   color: #496786;
   background: #e3edf3;
   box-shadow: 0 0 0 1px #dce8ee;
+}
+
+.person-card.female .person-avatar {
+  color: #9b7287;
+  background: #f4edf1;
+  box-shadow: 0 0 0 1px #ead9e1;
 }
 
 .person-info {
@@ -555,10 +648,52 @@
   font-size: 11px;
 }
 
+.member-grid-search {
+  position: relative;
+  margin-bottom: 14px;
+}
+
+.member-grid-search svg {
+  position: absolute;
+  top: 11px;
+  left: 13px;
+  width: 17px;
+  height: 17px;
+  stroke: #8f9b90;
+  stroke-linecap: round;
+  stroke-width: 1.6;
+}
+
+.member-grid-search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 13px 0 38px;
+  border: 1px solid #dfe6de;
+  border-radius: 8px;
+  outline: none;
+  color: #34463a;
+  background: #fff;
+  font-size: 11px;
+}
+
+.member-grid-search input:focus {
+  border-color: #74a583;
+  box-shadow: 0 0 0 3px rgb(87 142 101 / 11%);
+}
+
+.member-grid-search input::placeholder {
+  color: #aab3ab;
+}
+
 .member-grid-scroll {
   overflow-x: auto;
   border: 1px solid #e9eee8;
   border-radius: 9px;
+}
+
+.member-grid-scroll.member-grid-scroll-scrollable {
+  height: 650px;
+  overflow-y: auto;
 }
 
 .member-grid {
@@ -593,9 +728,30 @@
   background: #edf2eb;
 }
 
-.member-grid-no-photo {
-  color: #9aa49b;
-  font-size: 10px;
+.member-grid-photo-placeholder {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.member-grid-photo-placeholder .photo-upload-avatar {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  box-shadow: none;
+}
+
+.member-grid-photo-placeholder.male {
+  color: #6582a0;
+  background: #edf2f6;
+}
+
+.member-grid-photo-placeholder.female {
+  color: #9b7287;
+  background: #f4edf1;
 }
 
 .member-grid-action {
@@ -1562,7 +1718,7 @@
     gap: 9px;
     margin: 10px 0 0 12px;
     padding: 0 0 0 12px;
-    border-left: 1px solid #cad8c8;
+    border-left: 2px solid #8fa893;
   }
 
   .person-card {
