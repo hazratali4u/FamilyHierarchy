@@ -462,8 +462,10 @@ function HierarchyPage({ _members, onAddMember }) {
             <input
               autoComplete="off"
               id="member-name"
+              inputMode="text"
               onChange={(event) => setMemberName(event.target.value)}
               placeholder="e.g. Jamie Bennett"
+              type="text"
               value={memberName}
             />
           </div>
@@ -477,6 +479,7 @@ function HierarchyPage({ _members, onAddMember }) {
               <input
                 autoComplete="off"
                 id="father-search"
+                inputMode="text"
                 onBlur={() => window.setTimeout(() => setIsFatherListOpen(false), 120)}
                 onChange={(event) => {
                   setFatherSearch(event.target.value)
@@ -490,6 +493,7 @@ function HierarchyPage({ _members, onAddMember }) {
                 aria-controls="father-options"
                 aria-expanded={isFatherListOpen}
                 aria-autocomplete="list"
+                type="text"
                 value={fatherSearch}
               />
               {isFatherListOpen && (
@@ -653,6 +657,7 @@ function HierarchyPage({ _members, onAddMember }) {
             <label htmlFor="member-description">Description</label>
             <textarea
               id="member-description"
+              inputMode="text"
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Add a few details about this family member..."
               rows="4"
@@ -704,6 +709,7 @@ function HierarchyPage({ _members, onAddMember }) {
             </svg>
             <input
               aria-label="Search family members"
+              inputMode="search"
               onChange={(event) => setMemberSearch(event.target.value)}
               placeholder="Search family members..."
               type="search"

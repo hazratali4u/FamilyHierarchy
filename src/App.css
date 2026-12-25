@@ -249,6 +249,58 @@
   font-size: 15px;
 }
 
+.tree-search {
+  position: relative;
+  width: min(360px, 100%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px auto;
+  padding: 0 13px;
+  border: 1px solid #dfe7de;
+  border-radius: 10px;
+  color: #789080;
+  background: #fff;
+  box-shadow: 0 4px 12px rgb(38 57 43 / 4%);
+}
+
+.tree-search:focus-within {
+  border-color: #8fb49a;
+  box-shadow: 0 0 0 3px rgb(111 163 125 / 12%);
+}
+
+.tree-search svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.7;
+}
+
+.tree-search input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #304337;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+.tree-search input::placeholder {
+  color: #9aa79b;
+}
+
+.tree-search-count {
+  flex: 0 0 auto;
+  color: #6d8d76;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .tree-canvas {
   position: relative;
   min-height: 470px;
@@ -374,6 +426,11 @@
   z-index: 10;
   transform: translateY(-3px) scale(1.12);
   box-shadow: 0 12px 26px rgb(38 57 43 / 16%);
+}
+
+.person-card.search-match {
+  border-color: #6ea17d;
+  box-shadow: 0 0 0 3px rgb(110 161 125 / 18%), 0 8px 18px rgb(38 57 43 / 12%);
 }
 
 .person-card.male {

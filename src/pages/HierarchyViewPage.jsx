@@ -15,6 +15,7 @@ function HierarchyViewPage() {
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [collapsedIds, setCollapsedIds] = useState(() => new Set())
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -114,6 +115,50 @@ function HierarchyViewPage() {
   const roots = treeMembers.filter(
     (member) => !member.fatherId || !memberIds.has(member.fatherId),
   )
+  const membersById = new Map(treeMembers.map((member) => [member.id, member]))
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const matchingMemberIds = new Set(
+    normalizedSearch
+      ? treeMembers
+        .filter((member) => member.name.toLowerCase().includes(normalizedSearch))
+        .map((member) => member.id)
+      : [],
+  )
+  const visibleMemberIds = new Set(normalizedSearch ? matchingMemberIds : memberIds)
+  if (normalizedSearch) {
+    matchingMemberIds.forEach((memberId) => {
+      const descendants = [memberId]
+      while (descendants.length) {
+        const currentId = descendants.pop()
+        ;(childrenByFather[currentId] ?? []).forEach((child) => {
+          if (!visibleMemberIds.has(child.id)) {
+            visibleMemberIds.add(child.id)
+            descendants.push(child.id)
+          }
+        })
+      }
+    })
+  }
+  const visibleChildrenByFather = treeMembers.reduce((children, member) => {
+    if (visibleMemberIds.has(member.id) && member.fatherId && visibleMemberIds.has(member.fatherId)) {
+      children[member.fatherId] ??= []
+      children[member.fatherId].push(member)
+    }
+    return children
+  }, {})
+  const visibleRoots = treeMembers.filter(
+    (member) => visibleMemberIds.has(member.id)
+      && (!member.fatherId || !visibleMemberIds.has(member.fatherId)),
+  )
+  const searchExpandedIds = new Set()
+  matchingMemberIds.forEach((memberId) => {
+    searchExpandedIds.add(memberId)
+    let current = membersById.get(memberId)
+    while (current?.fatherId && membersById.has(current.fatherId)) {
+      searchExpandedIds.add(current.fatherId)
+      current = membersById.get(current.fatherId)
+    }
+  })
   const descendantCounts = new Map()
   roots.forEach((member) => getDescendantCount(member.id, childrenByFather, descendantCounts))
 
@@ -151,6 +196,25 @@ function HierarchyViewPage() {
         </span>
       </div>
 
+      <label className="tree-search">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m15.5 15.5 5 5" />
+        </svg>
+        <input
+          aria-label="Search family members"
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search any family member"
+          type="search"
+          value={searchQuery}
+        />
+        {searchQuery && (
+          <span className="tree-search-count" aria-live="polite">
+            {matchingMemberIds.size} {matchingMemberIds.size === 1 ? 'match' : 'matches'}
+          </span>
+        )}
+      </label>
+
       <div className="tree-canvas">
         <div className="tree-canvas-caption">
           <span className="caption-line" />
@@ -173,16 +237,25 @@ function HierarchyViewPage() {
                 Try again
               </button>
             </div>
-          ) : roots.length ? (
+          ) : normalizedSearch && !visibleRoots.length ? (
+            <div className="tree-empty">
+              <h2>No family member found</h2>
+              <p>Try searching with a different name.</p>
+            </div>
+          ) : visibleRoots.length ? (
             <ul className="family-tree">
-              {roots.map((member) => (
+              {visibleRoots.map((member) => (
                 <TreeNode
                   collapsedIds={collapsedIds}
-                  childrenByFather={childrenByFather}
+                  childrenByFather={visibleChildrenByFather}
                   descendantCounts={descendantCounts}
+                  isSearchMatch={matchingMemberIds.has(member.id)}
+                  matchingMemberIds={matchingMemberIds}
+                  membersById={membersById}
                   key={member.id}
                   member={member}
                   onToggleCollapse={toggleCollapsed}
+                  searchExpandedIds={searchExpandedIds}
                 />
               ))}
             </ul>
@@ -208,10 +281,14 @@ function TreeNode({
   descendantCounts,
   collapsedIds,
   onToggleCollapse,
+  membersById,
+  isSearchMatch,
+  matchingMemberIds,
+  searchExpandedIds,
 }) {
   const children = childrenByFather[member.id] ?? []
   const descendantCount = descendantCounts.get(member.id) ?? 0
-  const isCollapsed = collapsedIds.has(member.id)
+  const isCollapsed = collapsedIds.has(member.id) && !searchExpandedIds.has(member.id)
   const descendantsId = `descendants-${member.id}`
   const [isDetailsHovered, setIsDetailsHovered] = useState(false)
   const [detailsDismissed, setDetailsDismissed] = useState(false)
@@ -221,7 +298,11 @@ function TreeNode({
     ? 'Deceased'
     : 'Alive'
   const detailValue = (value) => value || 'Not available'
-  const cardClassName = `person-card ${member.gender}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}`
+  const cardClassName = `person-card ${member.gender}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}${isSearchMatch ? ' search-match' : ''}`
+  const parentRows = getParentRows(member, membersById)
+  const parentLine = parentRows.length
+    ? parentRows.map((parent) => parent.name).join(' → ')
+    : detailValue(member.fatherName)
 
   function handleDetailsMouseEnter() {
     setIsDetailsHovered(true)
@@ -290,7 +371,7 @@ function TreeNode({
         <strong>{member.name}</strong>
         <span className="person-hover-row">
           <b>Father</b>
-          <span>{detailValue(member.fatherName)}</span>
+          <span>{parentLine}</span>
         </span>
         <span className="person-hover-row">
           <b>Gender</b>
@@ -339,13 +420,17 @@ function TreeNode({
       {children.length > 0 && (
         <ul className="tree-children" hidden={isCollapsed} id={descendantsId}>
           {children.map((child) => (
-            <TreeNode
+                  <TreeNode
               collapsedIds={collapsedIds}
               childrenByFather={childrenByFather}
               descendantCounts={descendantCounts}
+              isSearchMatch={matchingMemberIds.has(child.id)}
+              matchingMemberIds={matchingMemberIds}
+              membersById={membersById}
               key={child.id}
               member={child}
               onToggleCollapse={onToggleCollapse}
+              searchExpandedIds={searchExpandedIds}
             />
           ))}
         </ul>
@@ -400,6 +485,26 @@ function formatDateForDisplay(value) {
 
   if (!year || !month || !day || !monthNames[Number(month) - 1]) return 'Not available'
   return `${day}-${monthNames[Number(month) - 1]}-${year}`
+}
+
+function getParentRows(member, membersById) {
+  const rows = []
+  let current = member
+  const labels = ['Father', 'Grandfather', 'Great Grandfather']
+
+  for (const label of labels) {
+    if (!current?.fatherId) break
+    const parent = membersById.get(current.fatherId)
+    if (!parent) break
+    rows.push({ label, name: parent.name })
+    current = parent
+  }
+
+  if (rows.length && member.fatherName && rows[0].name !== member.fatherName) {
+    rows[0].name = member.fatherName
+  }
+
+  return rows
 }
 
 function getDescendantCount(memberId, childrenByFather, counts) {
