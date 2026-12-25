@@ -9,6 +9,11 @@ function HierarchyPage({ _members, onAddMember }) {
   const userData = useUserData()
   const dateInputRef = useRef(null)
   const formRef = useRef(null)
+  const fatherInputRef = useRef(null)
+  const fatherListRef = useRef(null)
+  const fatherSearchWrapRef = useRef(null)
+  const pendingFatherFocusRef = useRef(false)
+  const skipNextFocusOpenRef = useRef(false)
   const photoProcessingRef = useRef(0)
   const [fathers, setFathers] = useState([])
   const [isLoadingFathers, setIsLoadingFathers] = useState(true)
@@ -206,11 +211,77 @@ function HierarchyPage({ _members, onAddMember }) {
     return () => controller.abort()
   }, [authorization, connectionString, fatherLoadAttempt, hasCredentials])
 
+  useEffect(() => {
+    if (!isFatherListOpen || !pendingFatherFocusRef.current) return
+    pendingFatherFocusRef.current = false
+    const firstOption = fatherListRef.current?.querySelector('.suggestion-option')
+    firstOption?.focus()
+  }, [isFatherListOpen])
+
   function selectFather(father) {
+    const wasFocusInList = Boolean(fatherListRef.current?.contains(document.activeElement))
     setFatherId(father.id)
     setFatherSearch(father.name)
     setIsFatherListOpen(false)
     setError('')
+    if (wasFocusInList) {
+      skipNextFocusOpenRef.current = true
+      fatherInputRef.current?.focus()
+    }
+  }
+
+  function handleFatherBlur(event) {
+    const nextFocused = event.relatedTarget
+    if (nextFocused && fatherSearchWrapRef.current?.contains(nextFocused)) {
+      return
+    }
+    window.setTimeout(() => {
+      if (
+        fatherSearchWrapRef.current &&
+        !fatherSearchWrapRef.current.contains(document.activeElement)
+      ) {
+        setIsFatherListOpen(false)
+      }
+    }, 120)
+  }
+
+  function handleFatherInputKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      if (!isFatherListOpen) {
+        pendingFatherFocusRef.current = true
+        setIsFatherListOpen(true)
+        return
+      }
+      const firstOption = fatherListRef.current?.querySelector('.suggestion-option')
+      firstOption?.focus()
+    } else if (event.key === 'Escape' && isFatherListOpen) {
+      event.preventDefault()
+      setIsFatherListOpen(false)
+    }
+  }
+
+  function handleFatherOptionKeyDown(event, index) {
+    const options = fatherListRef.current?.querySelectorAll('.suggestion-option')
+    if (!options?.length) return
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      const nextOption = options[index + 1]
+      nextOption?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (index > 0) {
+        options[index - 1]?.focus()
+      } else {
+        fatherInputRef.current?.focus()
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      skipNextFocusOpenRef.current = true
+      setIsFatherListOpen(false)
+      fatherInputRef.current?.focus()
+    }
   }
 
   function clearForm() {
@@ -471,7 +542,11 @@ function HierarchyPage({ _members, onAddMember }) {
           </div>
           <div className="field-group father-field">
             <label htmlFor="father-search">Father’s name</label>
-            <div className="search-input-wrap">
+            <div
+              className="search-input-wrap"
+              onBlur={handleFatherBlur}
+              ref={fatherSearchWrapRef}
+            >
               <svg className="field-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <circle cx="10.8" cy="10.8" r="6.3" />
                 <path d="m15.5 15.5 4 4" />
@@ -480,15 +555,22 @@ function HierarchyPage({ _members, onAddMember }) {
                 autoComplete="off"
                 id="father-search"
                 inputMode="text"
-                onBlur={() => window.setTimeout(() => setIsFatherListOpen(false), 120)}
                 onChange={(event) => {
                   setFatherSearch(event.target.value)
                   setFatherId('')
                   setIsFatherListOpen(true)
                   setError('')
                 }}
-                onFocus={() => setIsFatherListOpen(true)}
+                onFocus={() => {
+                  if (skipNextFocusOpenRef.current) {
+                    skipNextFocusOpenRef.current = false
+                    return
+                  }
+                  setIsFatherListOpen(true)
+                }}
+                onKeyDown={handleFatherInputKeyDown}
                 placeholder="Select Father"
+                ref={fatherInputRef}
                 role="combobox"
                 aria-controls="father-options"
                 aria-expanded={isFatherListOpen}
@@ -497,7 +579,7 @@ function HierarchyPage({ _members, onAddMember }) {
                 value={fatherSearch}
               />
               {isFatherListOpen && (
-                <div className="suggestion-list" id="father-options" role="listbox">
+                <div className="suggestion-list" id="father-options" ref={fatherListRef} role="listbox">
                   {!hasCredentials ? (
                     <p className="no-suggestions" role="status">Sign in to load saved family members.</p>
                   ) : isLoadingFathers ? (
@@ -515,10 +597,11 @@ function HierarchyPage({ _members, onAddMember }) {
                       </button>
                     </div>
                   ) : filteredFathers.length ? (
-                    filteredFathers.map((father) => (
+                    filteredFathers.map((father, index) => (
                       <button
                         className="suggestion-option"
                         key={father.id}
+                        onKeyDown={(event) => handleFatherOptionKeyDown(event, index)}
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => selectFather(father)}
                         role="option"

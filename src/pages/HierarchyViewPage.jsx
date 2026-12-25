@@ -294,11 +294,10 @@ function TreeNode({
   const [detailsDismissed, setDetailsDismissed] = useState(false)
   const genderLabel = member.gender === 'female' ? 'Female' : 'Male'
   const birthDate = formatDateForDisplay(member.dateOfBirth)
-  const lifeStatus = member.isAlive === false || member.isAlive === 0 || member.isAlive === 'false'
-    ? 'Deceased'
-    : 'Alive'
+  const isAlive = !(member.isAlive === false || member.isAlive === 0 || member.isAlive === 'false')
+  const lifeStatus = isAlive ? 'Alive' : 'Deceased'
   const detailValue = (value) => value || 'Not available'
-  const cardClassName = `person-card ${member.gender}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}${isSearchMatch ? ' search-match' : ''}`
+  const cardClassName = `person-card ${member.gender} ${isAlive ? 'alive' : 'deceased'}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}${isSearchMatch ? ' search-match' : ''}`
   const parentRows = getParentRows(member, membersById)
   const parentLine = parentRows.length
     ? parentRows.map((parent) => parent.name).join(' → ')

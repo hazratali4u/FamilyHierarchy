@@ -453,6 +453,45 @@
   box-shadow: 0 8px 18px rgb(155 114 135 / 14%);
 }
 
+.person-card.alive {
+  border-left: 4px solid #5b966e;
+}
+
+.person-card.alive:hover {
+  border-left-color: #3f7d55;
+}
+
+.person-card.deceased {
+  border: 1px dashed #c8beb6;
+  border-left: 4px solid #897a70;
+  background: #f2efec;
+  box-shadow: 0 3px 8px rgb(61 52 46 / 6%);
+}
+
+.person-card.deceased .person-info strong {
+  color: #5c544e;
+}
+
+.person-card.deceased .person-info > span {
+  color: #8f847c;
+}
+
+.person-card.deceased .person-avatar {
+  filter: grayscale(70%);
+  opacity: 0.85;
+}
+
+.person-card.deceased:hover {
+  border-color: #b2a59b;
+  border-left-color: #6f6157;
+  box-shadow: 0 8px 18px rgb(61 52 46 / 14%);
+}
+
+.person-card.deceased:hover .person-avatar {
+  filter: grayscale(0%);
+  opacity: 1;
+}
+
 .person-card:hover .person-info strong {
   overflow: visible;
   text-overflow: clip;
@@ -1182,6 +1221,7 @@
 }
 
 .suggestion-option:hover,
+.suggestion-option:focus,
 .suggestion-option:focus-visible {
   outline: none;
   background: #f1f6ef;
