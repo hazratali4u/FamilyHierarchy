@@ -8,12 +8,18 @@ const MAX_PHOTO_DIMENSION = 500
 function HierarchyPage({ _members, onAddMember }) {
   const userData = useUserData()
   const dateInputRef = useRef(null)
+  const deathDateInputRef = useRef(null)
   const formRef = useRef(null)
   const fatherInputRef = useRef(null)
   const fatherListRef = useRef(null)
   const fatherSearchWrapRef = useRef(null)
   const pendingFatherFocusRef = useRef(false)
   const skipNextFocusOpenRef = useRef(false)
+  const spouseInputRef = useRef(null)
+  const spouseListRef = useRef(null)
+  const spouseSearchWrapRef = useRef(null)
+  const pendingSpouseFocusRef = useRef(false)
+  const skipNextSpouseFocusOpenRef = useRef(false)
   const photoProcessingRef = useRef(0)
   const [fathers, setFathers] = useState([])
   const [isLoadingFathers, setIsLoadingFathers] = useState(true)
@@ -28,13 +34,17 @@ function HierarchyPage({ _members, onAddMember }) {
   const [editingMemberId, setEditingMemberId] = useState(null)
   const [gender, setGender] = useState('male')
   const [dateOfBirth, setDateOfBirth] = useState('')
+  const [dateOfDeath, setDateOfDeath] = useState('')
   const [isAlive, setIsAlive] = useState(true)
   const [photo, setPhoto] = useState('')
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false)
   const [description, setDescription] = useState('')
   const [fatherSearch, setFatherSearch] = useState('')
   const [fatherId, setFatherId] = useState('')
+  const [spouseName, setSpouseName] = useState('')
+  const [loadSpouseFromFamilyTree, setLoadSpouseFromFamilyTree] = useState(false)
   const [isFatherListOpen, setIsFatherListOpen] = useState(false)
+  const [isSpouseListOpen, setIsSpouseListOpen] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [deletingMemberId, setDeletingMemberId] = useState(null)
@@ -53,6 +63,12 @@ function HierarchyPage({ _members, onAddMember }) {
   const filteredFathers = fathers.filter((father) =>
     father.name.toLowerCase().includes(fatherSearch.toLowerCase()),
   )
+  const canPickSpouseFromFathers = gender === 'female' && loadSpouseFromFamilyTree
+  const filteredSpouses = canPickSpouseFromFathers
+    ? fathers.filter((father) =>
+      father.name.toLowerCase().includes(spouseName.toLowerCase()),
+    )
+    : []
   const normalizedMemberSearch = memberSearch.trim().toLowerCase()
   const filteredFamilyMembers = normalizedMemberSearch
     ? familyMembers.filter((member) => [
@@ -218,6 +234,78 @@ function HierarchyPage({ _members, onAddMember }) {
     firstOption?.focus()
   }, [isFatherListOpen])
 
+  useEffect(() => {
+    if (!isSpouseListOpen || !pendingSpouseFocusRef.current) return
+    pendingSpouseFocusRef.current = false
+    const firstOption = spouseListRef.current?.querySelector('.suggestion-option')
+    firstOption?.focus()
+  }, [isSpouseListOpen])
+
+  function selectSpouse(spouse) {
+    const wasFocusInList = Boolean(spouseListRef.current?.contains(document.activeElement))
+    setSpouseName(spouse.name)
+    setIsSpouseListOpen(false)
+    setError('')
+    if (wasFocusInList) {
+      skipNextSpouseFocusOpenRef.current = true
+      spouseInputRef.current?.focus()
+    }
+  }
+
+  function handleSpouseBlur(event) {
+    const nextFocused = event.relatedTarget
+    if (nextFocused && spouseSearchWrapRef.current?.contains(nextFocused)) {
+      return
+    }
+    window.setTimeout(() => {
+      if (
+        spouseSearchWrapRef.current &&
+        !spouseSearchWrapRef.current.contains(document.activeElement)
+      ) {
+        setIsSpouseListOpen(false)
+      }
+    }, 120)
+  }
+
+  function handleSpouseInputKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      if (!isSpouseListOpen) {
+        pendingSpouseFocusRef.current = true
+        setIsSpouseListOpen(true)
+        return
+      }
+      const firstOption = spouseListRef.current?.querySelector('.suggestion-option')
+      firstOption?.focus()
+    } else if (event.key === 'Escape' && isSpouseListOpen) {
+      event.preventDefault()
+      setIsSpouseListOpen(false)
+    }
+  }
+
+  function handleSpouseOptionKeyDown(event, index) {
+    const options = spouseListRef.current?.querySelectorAll('.suggestion-option')
+    if (!options?.length) return
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      const nextOption = options[index + 1]
+      nextOption?.focus()
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (index > 0) {
+        options[index - 1]?.focus()
+      } else {
+        spouseInputRef.current?.focus()
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      skipNextSpouseFocusOpenRef.current = true
+      setIsSpouseListOpen(false)
+      spouseInputRef.current?.focus()
+    }
+  }
+
   function selectFather(father) {
     const wasFocusInList = Boolean(fatherListRef.current?.contains(document.activeElement))
     setFatherId(father.id)
@@ -289,12 +377,16 @@ function HierarchyPage({ _members, onAddMember }) {
     formRef.current?.reset()
     setMemberName('')
     setDateOfBirth('')
+    setDateOfDeath('')
     setIsAlive(true)
     setPhoto('')
     setIsProcessingPhoto(false)
     setDescription('')
     setFatherId('')
     setFatherSearch('')
+    setSpouseName('')
+    setLoadSpouseFromFamilyTree(false)
+    setIsSpouseListOpen(false)
     setGender('male')
     setEditingMemberId(null)
     setError('')
@@ -309,18 +401,26 @@ function HierarchyPage({ _members, onAddMember }) {
       ? fathers.find((father) => father.id === String(fatherIdValue))
       : fathers.find((father) => father.name.toLowerCase() === member.fatherName.toLowerCase())
     const birthDate = getMemberValue(details, 'dateOfBirth', 'DateOfBirth', 'dob', 'DOB')
+    const deathDate = getMemberValue(details, 'dateOfDeath', 'DateOfDeath', 'dod', 'DOD')
     const memberGender = getMemberValue(details, 'gender', 'Gender')
     const aliveValue = getMemberValue(details, 'isAlive', 'IsAlive')
+    const memberIsAlive = aliveValue === false || aliveValue === 0 || aliveValue === 'false' ? false : true
     const memberPhoto = getMemberValue(details, 'profilePhoto', 'ProfilePhoto')
     const memberDescription = getMemberValue(details, 'description', 'Description')
+    const memberSpouseName = getMemberValue(details, 'spouseName', 'SpouseName')
 
     setEditingMemberId(member.id)
     setMemberName(member.name)
     setFatherId(matchingFather?.id ?? '')
+    setSpouseName(typeof memberSpouseName === 'string' ? memberSpouseName : '')
+    setIsSpouseListOpen(false)
     setFatherSearch(matchingFather?.name ?? (member.fatherName === '—' ? '' : member.fatherName))
     setDateOfBirth(typeof birthDate === 'string' ? birthDate.slice(0, 10) : '')
+    setDateOfDeath(
+      memberIsAlive ? '' : (typeof deathDate === 'string' ? deathDate.slice(0, 10) : ''),
+    )
     setGender(typeof memberGender === 'string' && memberGender.toLowerCase() === 'female' ? 'female' : 'male')
-    setIsAlive(aliveValue === false || aliveValue === 0 || aliveValue === 'false' ? false : true)
+    setIsAlive(memberIsAlive)
     setPhoto(typeof memberPhoto === 'string' ? getPhotoDataUrl(memberPhoto) ?? '' : '')
     setDescription(typeof memberDescription === 'string' ? memberDescription : '')
     setError('')
@@ -362,8 +462,8 @@ function HierarchyPage({ _members, onAddMember }) {
     }
   }
 
-  function openDatePicker() {
-    const dateInput = dateInputRef.current
+  function openDatePicker(inputRef = dateInputRef) {
+    const dateInput = inputRef.current
     if (!dateInput) return
 
     if (typeof dateInput.showPicker === 'function') {
@@ -408,7 +508,9 @@ function HierarchyPage({ _members, onAddMember }) {
         name,
         gender,
         fatherId: selectedFather?.id ?? null,
+        spouseName: spouseName.trim(),
         dateOfBirth: dateOfBirth || null,
+        dateOfDeath: isAlive ? null : (dateOfDeath || null),
         isAlive,
         photo,
         description: description.trim(),
@@ -528,6 +630,66 @@ function HierarchyPage({ _members, onAddMember }) {
               <p>{editingMemberId ? 'Update this member’s details.' : 'Tell us who you’d like to add.'}</p>
             </div>
           </div>
+          <fieldset className="field-group gender-field">
+            <legend>Gender</legend>
+            <div className="gender-options">
+              <label className={gender === 'male' ? 'gender-option selected' : 'gender-option'}>
+                <input
+                  checked={gender === 'male'}
+                  name="gender"
+                  onChange={() => {
+                    setGender('male')
+                    setIsSpouseListOpen(false)
+                  }}
+                  type="radio"
+                  value="male"
+                />
+                <span className="gender-symbol male-symbol" aria-hidden="true">♂</span>
+                <span>Male</span>
+              </label>
+              <label className={gender === 'female' ? 'gender-option selected' : 'gender-option'}>
+                <input
+                  checked={gender === 'female'}
+                  name="gender"
+                  onChange={() => setGender('female')}
+                  type="radio"
+                  value="female"
+                />
+                <span className="gender-symbol female-symbol" aria-hidden="true">♀</span>
+                <span>Female</span>
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="field-group gender-field">
+            <legend>Life status</legend>
+            <div className="gender-options">
+              <label className={isAlive ? 'gender-option selected' : 'gender-option'}>
+                <input
+                  checked={isAlive}
+                  name="life-status"
+                  onChange={() => {
+                    setIsAlive(true)
+                    setDateOfDeath('')
+                  }}
+                  type="radio"
+                  value="alive"
+                />
+                <span className="gender-symbol alive-symbol" aria-hidden="true">♥</span>
+                <span>Alive</span>
+              </label>
+              <label className={!isAlive ? 'gender-option selected' : 'gender-option'}>
+                <input
+                  checked={!isAlive}
+                  name="life-status"
+                  onChange={() => setIsAlive(false)}
+                  type="radio"
+                  value="deceased"
+                />
+                <span className="gender-symbol deceased-symbol" aria-hidden="true">🕯️</span>
+                <span>Deceased</span>
+              </label>
+            </div>
+          </fieldset>
           <div className="field-group">
             <label htmlFor="member-name">Family member’s name</label>
             <input
@@ -627,6 +789,129 @@ function HierarchyPage({ _members, onAddMember }) {
             </span>
           </div>
           <div className="field-group">
+            <label className="checkbox-field" htmlFor="load-spouse-from-family-tree">
+              <input
+                checked={loadSpouseFromFamilyTree}
+                id="load-spouse-from-family-tree"
+                onChange={(event) => {
+                  const checked = event.target.checked
+                  setLoadSpouseFromFamilyTree(checked)
+                  if (!checked) setIsSpouseListOpen(false)
+                }}
+                type="checkbox"
+              />
+              <span>Spouse From Family</span>
+            </label>
+            <label htmlFor="spouse-name">Spouse name</label>
+            {canPickSpouseFromFathers ? (
+              <div
+                className="search-input-wrap"
+                onBlur={handleSpouseBlur}
+                ref={spouseSearchWrapRef}
+              >
+                <svg className="field-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.3" />
+                  <path d="m15.5 15.5 4 4" />
+                </svg>
+                <input
+                  autoComplete="off"
+                  id="spouse-name"
+                  inputMode="text"
+                  onChange={(event) => {
+                    setSpouseName(event.target.value)
+                    setIsSpouseListOpen(true)
+                    setError('')
+                  }}
+                  onFocus={() => {
+                    if (skipNextSpouseFocusOpenRef.current) {
+                      skipNextSpouseFocusOpenRef.current = false
+                      return
+                    }
+                    setIsSpouseListOpen(true)
+                  }}
+                  onKeyDown={handleSpouseInputKeyDown}
+                  placeholder="Search spouse name"
+                  ref={spouseInputRef}
+                  role="combobox"
+                  aria-controls="spouse-options"
+                  aria-expanded={isSpouseListOpen}
+                  aria-autocomplete="list"
+                  type="text"
+                  value={spouseName}
+                />
+                {isSpouseListOpen && (
+                  <div className="suggestion-list" id="spouse-options" ref={spouseListRef} role="listbox">
+                    {!hasCredentials ? (
+                      <p className="no-suggestions" role="status">Sign in to load saved family members.</p>
+                    ) : isLoadingFathers ? (
+                      <p className="no-suggestions" role="status">Loading saved family members…</p>
+                    ) : fatherLoadError ? (
+                      <div className="no-suggestions" role="alert">
+                        <p>{fatherLoadError}</p>
+                        <button
+                          className="button button-secondary"
+                          onClick={() => setFatherLoadAttempt((attempt) => attempt + 1)}
+                          onMouseDown={(event) => event.preventDefault()}
+                          type="button"
+                        >
+                          Try again
+                        </button>
+                      </div>
+                    ) : filteredSpouses.length ? (
+                      filteredSpouses.map((spouse, index) => (
+                        <button
+                          className="suggestion-option"
+                          key={spouse.id}
+                          onKeyDown={(event) => handleSpouseOptionKeyDown(event, index)}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectSpouse(spouse)}
+                          role="option"
+                          aria-selected={spouse.name.toLowerCase() === spouseName.trim().toLowerCase()}
+                          type="button"
+                        >
+                          <span className="mini-avatar">{getInitials(spouse.name)}</span>
+                          <span>{spouse.name}</span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="no-suggestions">
+                        {fathers.length
+                          ? 'No family members match your search.'
+                          : 'No saved family members were found.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : loadSpouseFromFamilyTree ? (
+              <div className="search-input-wrap">
+                <svg className="field-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="10.8" cy="10.8" r="6.3" />
+                  <path d="m15.5 15.5 4 4" />
+                </svg>
+                <input
+                  autoComplete="off"
+                  id="spouse-name"
+                  inputMode="search"
+                  onChange={(event) => setSpouseName(event.target.value)}
+                  placeholder="Search spouse name"
+                  type="search"
+                  value={spouseName}
+                />
+              </div>
+            ) : (
+              <input
+                autoComplete="off"
+                id="spouse-name"
+                inputMode="text"
+                onChange={(event) => setSpouseName(event.target.value)}
+                placeholder="Enter spouse name"
+                type="text"
+                value={spouseName}
+              />
+            )}
+          </div>
+          <div className="field-group">
             <span className="date-field-label">Date of birth</span>
             <div className="date-picker-wrap">
               <button
@@ -634,7 +919,7 @@ function HierarchyPage({ _members, onAddMember }) {
                   ? `Date of birth ${formatDateForDisplay(dateOfBirth)}. Open calendar`
                   : 'Choose date of birth'}
                 className={`date-picker-trigger${dateOfBirth ? '' : ' placeholder'}`}
-                onClick={openDatePicker}
+                onClick={() => openDatePicker(dateInputRef)}
                 type="button"
               >
                 <span>{dateOfBirth ? formatDateForDisplay(dateOfBirth) : 'DD-MMM-YYYY'}</span>
@@ -656,61 +941,37 @@ function HierarchyPage({ _members, onAddMember }) {
             </div>
           </div>
 
-          <fieldset className="field-group gender-field">
-            <legend>Gender</legend>
-            <div className="gender-options">
-              <label className={gender === 'male' ? 'gender-option selected' : 'gender-option'}>
+          {!isAlive && (
+            <div className="field-group">
+              <span className="date-field-label">Date of death</span>
+              <div className="date-picker-wrap">
+                <button
+                  aria-label={dateOfDeath
+                    ? `Date of death ${formatDateForDisplay(dateOfDeath)}. Open calendar`
+                    : 'Choose date of death'}
+                  className={`date-picker-trigger${dateOfDeath ? '' : ' placeholder'}`}
+                  onClick={() => openDatePicker(deathDateInputRef)}
+                  type="button"
+                >
+                  <span>{dateOfDeath ? formatDateForDisplay(dateOfDeath) : 'DD-MMM-YYYY'}</span>
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                    <path d="M7.5 3v4M16.5 3v4M3.5 10h17" />
+                  </svg>
+                </button>
                 <input
-                  checked={gender === 'male'}
-                  name="gender"
-                  onChange={() => setGender('male')}
-                  type="radio"
-                  value="male"
+                  aria-label="Date of death"
+                  className="date-picker-native"
+                  id="date-of-death"
+                  onChange={(event) => setDateOfDeath(event.target.value)}
+                  ref={deathDateInputRef}
+                  tabIndex="-1"
+                  type="date"
+                  value={dateOfDeath}
                 />
-                <span className="gender-symbol male-symbol" aria-hidden="true">♂</span>
-                <span>Male</span>
-              </label>
-              <label className={gender === 'female' ? 'gender-option selected' : 'gender-option'}>
-                <input
-                  checked={gender === 'female'}
-                  name="gender"
-                  onChange={() => setGender('female')}
-                  type="radio"
-                  value="female"
-                />
-                <span className="gender-symbol female-symbol" aria-hidden="true">♀</span>
-                <span>Female</span>
-              </label>
+              </div>
             </div>
-          </fieldset>
-
-          <fieldset className="field-group gender-field">
-            <legend>Life status</legend>
-            <div className="gender-options">
-              <label className={isAlive ? 'gender-option selected' : 'gender-option'}>
-                <input
-                  checked={isAlive}
-                  name="life-status"
-                  onChange={() => setIsAlive(true)}
-                  type="radio"
-                  value="alive"
-                />
-                <span className="gender-symbol alive-symbol" aria-hidden="true">♥</span>
-                <span>Alive</span>
-              </label>
-              <label className={!isAlive ? 'gender-option selected' : 'gender-option'}>
-                <input
-                  checked={!isAlive}
-                  name="life-status"
-                  onChange={() => setIsAlive(false)}
-                  type="radio"
-                  value="deceased"
-                />
-                <span className="gender-symbol deceased-symbol" aria-hidden="true">🕯️</span>
-                <span>Deceased</span>
-              </label>
-            </div>
-          </fieldset>
+          )}
 
           <label className="field-group photo-field">
             <span className="photo-field-label">Picture</span>

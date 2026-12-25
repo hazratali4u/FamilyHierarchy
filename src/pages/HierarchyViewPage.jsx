@@ -81,6 +81,7 @@ function HierarchyViewPage() {
             photo: getPhotoDataUrl(member.profilePhoto),
             gender: typeof member.gender === 'string' ? member.gender.toLowerCase() : '',
             dateOfBirth: member.dateOfBirth,
+            dateOfDeath: member.dateOfDeath,
             isAlive: member.isAlive,
             description: typeof member.description === 'string' ? member.description.trim() : '',
           }
@@ -294,6 +295,7 @@ function TreeNode({
   const [detailsDismissed, setDetailsDismissed] = useState(false)
   const genderLabel = member.gender === 'female' ? 'Female' : 'Male'
   const birthDate = formatDateForDisplay(member.dateOfBirth)
+  const deathDate = formatDateForDisplay(member.dateOfDeath)
   const isAlive = !(member.isAlive === false || member.isAlive === 0 || member.isAlive === 'false')
   const lifeStatus = isAlive ? 'Alive' : 'Deceased'
   const detailValue = (value) => value || 'Not available'
@@ -380,6 +382,12 @@ function TreeNode({
           <b>Date of birth</b>
           <span>{birthDate}</span>
         </span>
+        {!isAlive && (
+          <span className="person-hover-row">
+            <b>Date of death</b>
+            <span>{deathDate}</span>
+          </span>
+        )}
         <span className="person-hover-row">
           <b>Life status</b>
           <span>{lifeStatus}</span>

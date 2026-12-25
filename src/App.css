@@ -992,6 +992,22 @@
   font-weight: 650;
 }
 
+.checkbox-field {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.field-group .checkbox-field input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #5b966e;
+}
+
 .field-group input:not([type="radio"]) {
   width: 100%;
   height: 45px;
