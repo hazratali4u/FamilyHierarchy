@@ -499,31 +499,55 @@
 }
 
 .person-detail-trigger {
-  position: absolute;
-  z-index: 2;
-  top: 7px;
-  right: 7px;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: #75867a;
-  background: rgb(255 255 255 / 80%);
-  cursor: help;
+  width: 100%;
+  flex: 0 0 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 5px 10px;
+  border: 1px solid #d5e1d7;
+  border-radius: 7px;
+  color: #2f5e44;
+  background: rgb(255 255 255 / 92%);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
 
-.person-detail-trigger:hover {
-  color: #356748;
+.person-detail-trigger:hover,
+.person-detail-trigger:focus-visible,
+.person-detail-trigger.active {
+  border-color: #7ea88b;
+  color: #1f4d36;
+  background: #edf5ef;
+  outline: none;
+}
+
+.person-detail-trigger-arrow {
+  font-size: 9px;
+  line-height: 1;
+}
+
+.person-card.deceased .person-detail-trigger {
+  border-color: #d2c8c0;
+  color: #5d5148;
+  background: rgb(255 255 255 / 72%);
+}
+
+.person-card.deceased .person-detail-trigger:hover,
+.person-card.deceased .person-detail-trigger:focus-visible,
+.person-card.deceased .person-detail-trigger.active {
+  border-color: #9e8f83;
+  color: #3f352e;
   background: #fff;
-}
-
-.person-detail-trigger svg {
-  width: 13px;
-  height: 13px;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.7;
 }
 
 .person-hover-details {

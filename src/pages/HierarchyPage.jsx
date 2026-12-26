@@ -41,6 +41,7 @@ function HierarchyPage({ _members, onAddMember }) {
   const [description, setDescription] = useState('')
   const [fatherSearch, setFatherSearch] = useState('')
   const [fatherId, setFatherId] = useState('')
+  const [spouseId, setSpouseId] = useState('')
   const [spouseName, setSpouseName] = useState('')
   const [loadSpouseFromFamilyTree, setLoadSpouseFromFamilyTree] = useState(false)
   const [isFatherListOpen, setIsFatherListOpen] = useState(false)
@@ -60,13 +61,15 @@ function HierarchyPage({ _members, onAddMember }) {
     Boolean(authorization.trim())
   const hasMemberConnection =
     typeof connectionString === 'string' && Boolean(connectionString.trim())
-  const filteredFathers = fathers.filter((father) =>
+  const maleMembers = fathers.filter((member) => member.gender === 'male')
+  const femaleMembers = fathers.filter((member) => member.gender === 'female')
+  const filteredFathers = maleMembers.filter((father) =>
     father.name.toLowerCase().includes(fatherSearch.toLowerCase()),
   )
-  const canPickSpouseFromFathers = gender === 'female' && loadSpouseFromFamilyTree
-  const filteredSpouses = canPickSpouseFromFathers
-    ? fathers.filter((father) =>
-      father.name.toLowerCase().includes(spouseName.toLowerCase()),
+  const spouseCandidates = gender === 'male' ? femaleMembers : maleMembers
+  const filteredSpouses = loadSpouseFromFamilyTree
+    ? spouseCandidates.filter((member) =>
+      member.name.toLowerCase().includes(spouseName.toLowerCase()),
     )
     : []
   const normalizedMemberSearch = memberSearch.trim().toLowerCase()
@@ -74,7 +77,8 @@ function HierarchyPage({ _members, onAddMember }) {
     ? familyMembers.filter((member) => [
       member.name,
       member.fatherName,
-      member.details?.gender,
+      member.spouseName,
+      member.gender,
       member.details?.description,
     ].some((value) => String(value ?? '').toLowerCase().includes(normalizedMemberSearch)))
     : familyMembers
@@ -120,6 +124,10 @@ function HierarchyPage({ _members, onAddMember }) {
               !Number.isSafeInteger(id) ||
               id <= 0 ||
               (member.fatherName != null && typeof member.fatherName !== 'string') ||
+              (member.gender != null && typeof member.gender !== 'string') ||
+              (member.dateOfDeath != null && typeof member.dateOfDeath !== 'string') ||
+              (member.spouseId != null && !Number.isSafeInteger(Number(member.spouseId))) ||
+              (member.spouseName != null && typeof member.spouseName !== 'string') ||
               (member.profilePhoto != null && typeof member.profilePhoto !== 'string')
             )
           })
@@ -127,14 +135,21 @@ function HierarchyPage({ _members, onAddMember }) {
           throw new Error('The family tree service returned unexpected member data.')
         }
 
-        setFamilyMembers(responseData.map((member) => ({
-          id: Number(member.memberId),
-          name: member.name.trim(),
-          fatherName: member.fatherName?.trim() || '—',
-          fatherId: member.fatherId == null ? '' : String(member.fatherId),
-          photo: getPhotoDataUrl(member.profilePhoto),
-          details: member,
-        })))
+        setFamilyMembers(responseData.map((member) => {
+          const spouseIdValue = Number(member.spouseId)
+          return {
+            id: Number(member.memberId),
+            name: member.name.trim(),
+            fatherName: member.fatherName?.trim() || '—',
+            fatherId: member.fatherId == null ? '' : String(member.fatherId),
+            gender: typeof member.gender === 'string' ? member.gender.trim().toLowerCase() : '',
+            dateOfDeath: member.dateOfDeath ?? null,
+            spouseId: Number.isSafeInteger(spouseIdValue) && spouseIdValue > 0 ? String(spouseIdValue) : '',
+            spouseName: typeof member.spouseName === 'string' ? member.spouseName.trim() : '',
+            photo: getPhotoDataUrl(member.profilePhoto),
+            details: member,
+          }
+        }))
       } catch (loadError) {
         if (!(loadError instanceof Error) || loadError.name !== 'AbortError') {
           setFamilyMembers([])
@@ -198,7 +213,8 @@ function HierarchyPage({ _members, onAddMember }) {
               typeof member.name !== 'string' ||
               !member.name.trim() ||
               !Number.isSafeInteger(id) ||
-              id <= 0
+              id <= 0 ||
+              (member.gender != null && typeof member.gender !== 'string')
             )
           })
         ) {
@@ -208,6 +224,7 @@ function HierarchyPage({ _members, onAddMember }) {
         setFathers(responseData.map((member) => ({
           id: String(member.memberId),
           name: member.name.trim(),
+          gender: typeof member.gender === 'string' ? member.gender.trim().toLowerCase() : '',
         })))
       } catch (loadError) {
         if (loadError.name !== 'AbortError') {
@@ -243,6 +260,7 @@ function HierarchyPage({ _members, onAddMember }) {
 
   function selectSpouse(spouse) {
     const wasFocusInList = Boolean(spouseListRef.current?.contains(document.activeElement))
+    setSpouseId(spouse.id)
     setSpouseName(spouse.name)
     setIsSpouseListOpen(false)
     setError('')
@@ -384,6 +402,7 @@ function HierarchyPage({ _members, onAddMember }) {
     setDescription('')
     setFatherId('')
     setFatherSearch('')
+    setSpouseId('')
     setSpouseName('')
     setLoadSpouseFromFamilyTree(false)
     setIsSpouseListOpen(false)
@@ -398,8 +417,8 @@ function HierarchyPage({ _members, onAddMember }) {
     const details = member.details
     const fatherIdValue = getMemberValue(details, 'fatherId', 'FatherId')
     const matchingFather = fatherIdValue != null
-      ? fathers.find((father) => father.id === String(fatherIdValue))
-      : fathers.find((father) => father.name.toLowerCase() === member.fatherName.toLowerCase())
+      ? maleMembers.find((father) => father.id === String(fatherIdValue))
+      : maleMembers.find((father) => father.name.toLowerCase() === member.fatherName.toLowerCase())
     const birthDate = getMemberValue(details, 'dateOfBirth', 'DateOfBirth', 'dob', 'DOB')
     const deathDate = getMemberValue(details, 'dateOfDeath', 'DateOfDeath', 'dod', 'DOD')
     const memberGender = getMemberValue(details, 'gender', 'Gender')
@@ -407,12 +426,20 @@ function HierarchyPage({ _members, onAddMember }) {
     const memberIsAlive = aliveValue === false || aliveValue === 0 || aliveValue === 'false' ? false : true
     const memberPhoto = getMemberValue(details, 'profilePhoto', 'ProfilePhoto')
     const memberDescription = getMemberValue(details, 'description', 'Description')
+    const memberSpouseId = Number(getMemberValue(details, 'spouseId', 'SpouseId', 'SpouseID'))
+    const hasSpouseId = Number.isSafeInteger(memberSpouseId) && memberSpouseId > 0
     const memberSpouseName = getMemberValue(details, 'spouseName', 'SpouseName')
+    const normalizedSpouseName = typeof memberSpouseName === 'string' ? memberSpouseName.trim() : ''
+    const matchingSpouse = hasSpouseId
+      ? fathers.find((candidate) => candidate.id === String(memberSpouseId))
+      : null
 
     setEditingMemberId(member.id)
     setMemberName(member.name)
     setFatherId(matchingFather?.id ?? '')
-    setSpouseName(typeof memberSpouseName === 'string' ? memberSpouseName : '')
+    setLoadSpouseFromFamilyTree(hasSpouseId)
+    setSpouseId(hasSpouseId ? String(memberSpouseId) : '')
+    setSpouseName(matchingSpouse?.name ?? normalizedSpouseName)
     setIsSpouseListOpen(false)
     setFatherSearch(matchingFather?.name ?? (member.fatherName === '—' ? '' : member.fatherName))
     setDateOfBirth(typeof birthDate === 'string' ? birthDate.slice(0, 10) : '')
@@ -480,7 +507,7 @@ function HierarchyPage({ _members, onAddMember }) {
       return
     }
     const selectedFather = fatherId
-      ? fathers.find((father) => father.id === fatherId)
+      ? maleMembers.find((father) => father.id === fatherId)
       : null
 
     if (fatherId && !selectedFather) {
@@ -491,6 +518,21 @@ function HierarchyPage({ _members, onAddMember }) {
     if (!fatherId && fatherSearch.trim()) {
       setError('Select a father from the suggestions, or clear the father field.')
       setIsFatherListOpen(true)
+      return
+    }
+
+    const selectedSpouse = loadSpouseFromFamilyTree && spouseId
+      ? spouseCandidates.find((candidate) => candidate.id === spouseId)
+      : null
+
+    if (loadSpouseFromFamilyTree && spouseId && !selectedSpouse) {
+      setError('Select a spouse from the suggestions before adding a family member.')
+      setIsSpouseListOpen(true)
+      return
+    }
+    if (loadSpouseFromFamilyTree && !spouseId && spouseName.trim()) {
+      setError('Select a spouse from the suggestions, or uncheck Spouse From Family.')
+      setIsSpouseListOpen(true)
       return
     }
 
@@ -508,7 +550,8 @@ function HierarchyPage({ _members, onAddMember }) {
         name,
         gender,
         fatherId: selectedFather?.id ?? null,
-        spouseName: spouseName.trim(),
+        spouseId: selectedSpouse ? Number(selectedSpouse.id) : 0,
+        spouseName: loadSpouseFromFamilyTree ? (selectedSpouse?.name ?? '') : spouseName.trim(),
         dateOfBirth: dateOfBirth || null,
         dateOfDeath: isAlive ? null : (dateOfDeath || null),
         isAlive,
@@ -639,6 +682,7 @@ function HierarchyPage({ _members, onAddMember }) {
                   name="gender"
                   onChange={() => {
                     setGender('male')
+                    setSpouseId('')
                     setIsSpouseListOpen(false)
                   }}
                   type="radio"
@@ -651,7 +695,11 @@ function HierarchyPage({ _members, onAddMember }) {
                 <input
                   checked={gender === 'female'}
                   name="gender"
-                  onChange={() => setGender('female')}
+                  onChange={() => {
+                    setGender('female')
+                    setSpouseId('')
+                    setIsSpouseListOpen(false)
+                  }}
                   type="radio"
                   value="female"
                 />
@@ -776,9 +824,9 @@ function HierarchyPage({ _members, onAddMember }) {
                     ))
                   ) : (
                     <p className="no-suggestions">
-                      {fathers.length
+                      {maleMembers.length
                         ? 'No family members match your search.'
-                        : 'No saved family members were found.'}
+                        : 'No saved male family members were found.'}
                     </p>
                   )}
                 </div>
@@ -796,14 +844,17 @@ function HierarchyPage({ _members, onAddMember }) {
                 onChange={(event) => {
                   const checked = event.target.checked
                   setLoadSpouseFromFamilyTree(checked)
-                  if (!checked) setIsSpouseListOpen(false)
+                  if (!checked) {
+                    setSpouseId('')
+                    setIsSpouseListOpen(false)
+                  }
                 }}
                 type="checkbox"
               />
               <span>Spouse From Family</span>
             </label>
             <label htmlFor="spouse-name">Spouse name</label>
-            {canPickSpouseFromFathers ? (
+            {loadSpouseFromFamilyTree ? (
               <div
                 className="search-input-wrap"
                 onBlur={handleSpouseBlur}
@@ -819,6 +870,7 @@ function HierarchyPage({ _members, onAddMember }) {
                   inputMode="text"
                   onChange={(event) => {
                     setSpouseName(event.target.value)
+                    setSpouseId('')
                     setIsSpouseListOpen(true)
                     setError('')
                   }}
@@ -866,7 +918,7 @@ function HierarchyPage({ _members, onAddMember }) {
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => selectSpouse(spouse)}
                           role="option"
-                          aria-selected={spouse.name.toLowerCase() === spouseName.trim().toLowerCase()}
+                          aria-selected={spouse.id === spouseId || (!spouseId && spouse.name.toLowerCase() === spouseName.trim().toLowerCase())}
                           type="button"
                         >
                           <span className="mini-avatar">{getInitials(spouse.name)}</span>
@@ -875,29 +927,13 @@ function HierarchyPage({ _members, onAddMember }) {
                       ))
                     ) : (
                       <p className="no-suggestions">
-                        {fathers.length
+                        {spouseCandidates.length
                           ? 'No family members match your search.'
-                          : 'No saved family members were found.'}
+                          : `No saved ${gender === 'male' ? 'female' : 'male'} family members were found.`}
                       </p>
                     )}
                   </div>
                 )}
-              </div>
-            ) : loadSpouseFromFamilyTree ? (
-              <div className="search-input-wrap">
-                <svg className="field-search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="10.8" cy="10.8" r="6.3" />
-                  <path d="m15.5 15.5 4 4" />
-                </svg>
-                <input
-                  autoComplete="off"
-                  id="spouse-name"
-                  inputMode="search"
-                  onChange={(event) => setSpouseName(event.target.value)}
-                  placeholder="Search spouse name"
-                  type="search"
-                  value={spouseName}
-                />
               </div>
             ) : (
               <input

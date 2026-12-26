@@ -56,6 +56,7 @@ function HierarchyViewPage() {
           responseData.some((member) => {
             const id = Number(member?.memberId)
             const fatherId = member?.fatherId == null ? null : Number(member.fatherId)
+            const spouseId = member?.spouseId == null ? null : Number(member.spouseId)
             return (
               !member ||
               typeof member.name !== 'string' ||
@@ -63,6 +64,10 @@ function HierarchyViewPage() {
               !Number.isSafeInteger(id) ||
               id <= 0 ||
               (fatherId !== null && (!Number.isSafeInteger(fatherId) || fatherId < 0)) ||
+              (spouseId !== null && (!Number.isSafeInteger(spouseId) || spouseId < 0)) ||
+              (member.gender != null && typeof member.gender !== 'string') ||
+              (member.dateOfDeath != null && typeof member.dateOfDeath !== 'string') ||
+              (member.spouseName != null && typeof member.spouseName !== 'string') ||
               (member.profilePhoto != null && typeof member.profilePhoto !== 'string')
             )
           })
@@ -73,16 +78,20 @@ function HierarchyViewPage() {
         setMembers(responseData.map((member) => {
           const id = String(member.memberId)
           const fatherId = member.fatherId == null ? null : String(member.fatherId)
+          const rawSpouseId = member.spouseId == null ? null : Number(member.spouseId)
+          const spouseId = Number.isSafeInteger(rawSpouseId) && rawSpouseId > 0 ? String(rawSpouseId) : null
           return {
             id,
             name: member.name.trim(),
             fatherId: fatherId === id ? null : fatherId,
             fatherName: typeof member.fatherName === 'string' ? member.fatherName.trim() : '',
             photo: getPhotoDataUrl(member.profilePhoto),
-            gender: typeof member.gender === 'string' ? member.gender.toLowerCase() : '',
+            gender: typeof member.gender === 'string' ? member.gender.trim().toLowerCase() : '',
             dateOfBirth: member.dateOfBirth,
             dateOfDeath: member.dateOfDeath,
             isAlive: member.isAlive,
+            spouseId,
+            spouseName: typeof member.spouseName === 'string' ? member.spouseName.trim() : '',
             description: typeof member.description === 'string' ? member.description.trim() : '',
           }
         }))
@@ -291,32 +300,36 @@ function TreeNode({
   const descendantCount = descendantCounts.get(member.id) ?? 0
   const isCollapsed = collapsedIds.has(member.id) && !searchExpandedIds.has(member.id)
   const descendantsId = `descendants-${member.id}`
-  const [isDetailsHovered, setIsDetailsHovered] = useState(false)
-  const [detailsDismissed, setDetailsDismissed] = useState(false)
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false)
   const genderLabel = member.gender === 'female' ? 'Female' : 'Male'
   const birthDate = formatDateForDisplay(member.dateOfBirth)
   const deathDate = formatDateForDisplay(member.dateOfDeath)
   const isAlive = !(member.isAlive === false || member.isAlive === 0 || member.isAlive === 'false')
   const lifeStatus = isAlive ? 'Alive' : 'Deceased'
   const detailValue = (value) => value || 'Not available'
-  const cardClassName = `person-card ${member.gender} ${isAlive ? 'alive' : 'deceased'}${isDetailsHovered && !detailsDismissed ? ' show-details' : ''}${isSearchMatch ? ' search-match' : ''}`
+  const cardClassName = `person-card ${member.gender} ${isAlive ? 'alive' : 'deceased'}${isDetailsOpen ? ' show-details' : ''}${isSearchMatch ? ' search-match' : ''}`
   const parentRows = getParentRows(member, membersById)
   const parentLine = parentRows.length
     ? parentRows.map((parent) => parent.name).join(' → ')
     : detailValue(member.fatherName)
+  const spouseDisplayName =
+    member.spouseName || (member.spouseId ? membersById.get(member.spouseId)?.name : '') || ''
 
-  function handleDetailsMouseEnter() {
-    setIsDetailsHovered(true)
-    setDetailsDismissed(false)
+  function handleDetailsToggle(event) {
+    event.stopPropagation()
+    setIsDetailsOpen((open) => !open)
   }
 
-  function handleDetailsMouseLeave() {
-    setIsDetailsHovered(false)
-    setDetailsDismissed(false)
+  function handleDetailsKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      event.stopPropagation()
+      setIsDetailsOpen((open) => !open)
+    }
   }
 
   function handleNodeClick() {
-    setDetailsDismissed(true)
+    setIsDetailsOpen(false)
     onToggleCollapse(member.id)
   }
 
@@ -350,29 +363,32 @@ function TreeNode({
         <span className="person-menu" aria-hidden="true">···</span>
       )}
       <span
-        aria-label={`Show details for ${member.name}`}
-        className="person-detail-trigger"
-        onClick={(event) => event.stopPropagation()}
-        onMouseEnter={handleDetailsMouseEnter}
-        onMouseLeave={handleDetailsMouseLeave}
-        role="img"
-        title="Show member details"
+        aria-expanded={isDetailsOpen}
+        aria-label={`${isDetailsOpen ? 'Hide' : 'View'} details for ${member.name}`}
+        className={`person-detail-trigger${isDetailsOpen ? ' active' : ''}`}
+        onClick={handleDetailsToggle}
+        onKeyDown={handleDetailsKeyDown}
+        role="button"
+        tabIndex={0}
       >
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="10.5" cy="10.5" r="6.5" />
-          <path d="m15.5 15.5 5 5" />
-        </svg>
+        <span>{isDetailsOpen ? 'Hide Detail' : 'View Detail'}</span>
+        <span aria-hidden="true" className="person-detail-trigger-arrow">
+          {isDetailsOpen ? '▴' : '▾'}
+        </span>
       </span>
       <span
-        aria-hidden="true"
+        aria-hidden={!isDetailsOpen}
         className="person-hover-details"
-        onMouseEnter={handleDetailsMouseEnter}
-        onMouseLeave={handleDetailsMouseLeave}
+        onClick={(event) => event.stopPropagation()}
       >
         <strong>{member.name}</strong>
         <span className="person-hover-row">
           <b>Father</b>
           <span>{parentLine}</span>
+        </span>
+        <span className="person-hover-row">
+          <b>Spouse</b>
+          <span>{detailValue(spouseDisplayName)}</span>
         </span>
         <span className="person-hover-row">
           <b>Gender</b>
@@ -382,12 +398,10 @@ function TreeNode({
           <b>Date of birth</b>
           <span>{birthDate}</span>
         </span>
-        {!isAlive && (
-          <span className="person-hover-row">
-            <b>Date of death</b>
-            <span>{deathDate}</span>
-          </span>
-        )}
+        <span className="person-hover-row">
+          <b>Date of death</b>
+          <span>{isAlive ? '—' : deathDate}</span>
+        </span>
         <span className="person-hover-row">
           <b>Life status</b>
           <span>{lifeStatus}</span>

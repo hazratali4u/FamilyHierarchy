@@ -79,17 +79,26 @@ function App() {
       }
     }
 
+    let spouseId = 0
+    if (member.spouseId != null && member.spouseId !== '') {
+      const parsedSpouseId = Number(member.spouseId)
+      if (Number.isInteger(parsedSpouseId) && parsedSpouseId > 0) {
+        spouseId = parsedSpouseId
+      }
+    }
+
     const payload = {
-      MemberID: member.memberId ?? null,
+      MemberId: member.memberId ?? null,
       FatherId: fatherId,
       Name: member.name,
       Gender: member.gender === 'male' ? 'Male' : 'Female',
-      SpouseName: member.spouseName,
       DateOfBirth: member.dateOfBirth,
       DateOfDeath: member.isAlive ? null : (member.dateOfDeath ?? null),
       IsAlive: member.isAlive,
       ProfilePhoto: member.photo ? dataUrlToHex(member.photo) : null,
       Description: member.description,
+      SpouseId: spouseId,
+      SpouseName: member.spouseName ?? '',
     }
 
     const authorizationHeader = authorization.trim().toLowerCase().startsWith('bearer ')
